@@ -290,9 +290,10 @@ type FnFlushMenuThemes = unsafe extern "system" fn();
 const UXTHEME_ORDINAL_ALLOW_DARK_MODE_FOR_WINDOW: usize = 133;
 const UXTHEME_ORDINAL_SET_PREFERRED_APP_MODE: usize = 135;
 const UXTHEME_ORDINAL_FLUSH_MENU_THEMES: usize = 136;
-const PREFERRED_APP_MODE_DEFAULT: i32 = 0;
 const PREFERRED_APP_MODE_FORCE_DARK: i32 = 2;
 const PREFERRED_APP_MODE_FORCE_LIGHT: i32 = 3;
+// uxtheme 的 PreferredAppMode 枚举实际为 Auto(i32)，Default 行为对应 "4"。
+const PREFERRED_APP_MODE_DEFAULT: i32 = 4;
 
 struct DarkMenuApi {
     allow_dark_mode_for_window: Option<FnAllowDarkModeForWindow>,
@@ -391,15 +392,19 @@ fn apply_window_dark_mode(hwnd: HWND, dark: bool) {
 }
 
 /// 将应用主题同步到 uxtheme 进程级偏好：`None` 跟随系统，`Some(true)` 深色，`Some(false)` 浅色。
+fn preferred_app_mode(dark: Option<bool>) -> i32 {
+    match dark {
+        None => PREFERRED_APP_MODE_DEFAULT,
+        Some(true) => PREFERRED_APP_MODE_FORCE_DARK,
+        Some(false) => PREFERRED_APP_MODE_FORCE_LIGHT,
+    }
+}
+
 pub(super) fn apply_native_theme(dark: Option<bool>) {
     let Some(api) = dark_menu_api() else {
         return;
     };
-    let mode = match dark {
-        None => PREFERRED_APP_MODE_DEFAULT,
-        Some(true) => PREFERRED_APP_MODE_FORCE_DARK,
-        Some(false) => PREFERRED_APP_MODE_FORCE_LIGHT,
-    };
+    let mode = preferred_app_mode(dark);
     // SAFETY: 函数指针已通过版本门控与空值检查；mode 为 uxtheme 定义的枚举值，调用签名匹配 extern "system"。
     unsafe {
         let _ = (api.set_preferred_app_mode)(mode);
@@ -529,7 +534,7 @@ fn render_tray_emblem(bgra: &mut [u8], size: usize) {
 
 #[cfg(test)]
 mod tests {
-    use super::supports_dark_menus;
+    use super::{preferred_app_mode, supports_dark_menus};
 
     #[test]
     fn dark_menus_require_windows_10_1903() {
@@ -537,5 +542,12 @@ mod tests {
         assert!(supports_dark_menus(10, 18362));
         assert!(supports_dark_menus(10, 22000));
         assert!(supports_dark_menus(11, 0));
+    }
+
+    #[test]
+    fn system_theme_maps_to_uxtheme_default_mode() {
+        assert_eq!(preferred_app_mode(None), 4);
+        assert_eq!(preferred_app_mode(Some(true)), 2);
+        assert_eq!(preferred_app_mode(Some(false)), 3);
     }
 }
