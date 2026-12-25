@@ -30,29 +30,12 @@ upstream/dev -> dev ->（按需合并）-> uat
 
 ## 二、如何提交高质量 Issue
 
-本仓库已关闭空白 Issue（`blank_issues_enabled: false`），请按实际诉求选择对应结构化表单：
-
-| 表单类型 | 适用场景 | 自动标签 |
-| :--- | :--- | :--- |
-| **问题反馈（Bug Report）** | 崩溃闪退、渲染错位、DPI/HDR 异常、OCR/录屏/贴图缺陷等 | `bug` + 自动识别 `area:*` |
-| **功能建议（Feature Request）** | 新功能、交互改进、性能优化或 OCR 协议扩展 | `enhancement` + 自动识别 `area:*` |
-| **使用咨询与其他反馈** | 配置答疑、使用讨论或非 Bug/非功能类反馈 | `question` |
-
-### 提交 Issue 必备要求
+欢迎通过 GitHub Issues 反馈问题或建议：
 
 1. **先查重与 FAQ**：提交前先查阅 [README 常见问题（FAQ）](README.md#常见问题faq) 并搜索现有 Issues，避免重复。
 2. **Bug 反馈提供定位要素**：填写 **RustPin 版本 + Windows 版本**（涉及多屏/DPI/HDR 或特定 OCR 引擎时一并注明）、简明复现步骤与现象；必要时附 `%APPDATA%\RustShot\error.log` 片段或截图。
 3. **功能建议说清场景**：说明**使用场景、当前痛点与期望交互**，并兼顾 RustPin **~1 MB 单文件轻量定位**。
 4. **隐私脱敏**：**严禁提交** AI OCR API Key、代理密码或未经打码的个人隐私截图/日志。
-5. **自动打标**：提交后 `Issue Triage` 会自动按所属模块打 `area:*` 标签；缺少关键环境或复现信息时会标记 `status: needs-info` / `status: needs-reproduction`。
-
-### 社区认领 Issue（防重复开发）
-
-如果你希望动手修复某个开放中的 Issue：
-
-- 直接在该 Issue 下评论 **`我想做`**、**`认领`** 或 **`/claim`**，自动化工作流会为你标记 `claimed`（仓库协作者同步加入 Assignee），并在正文写入认领锚点防止他人撞车。
-- 如中途暂无法继续，请及时评论 **`取消认领`** 或 **`/unclaim`** 释放给其他贡献者。
-- 若改动较大或涉及架构调整，建议先在 Issue 评论区与维护者对齐方案再开工。
 
 ---
 
@@ -70,9 +53,7 @@ upstream/dev -> dev ->（按需合并）-> uat
    ```
 3. 完成代码修改、补充单元测试，并运行本地全量校验（见下文）。
 4. 推送到你的 Fork 仓库，向本仓库的 **`uat`** 分支发起 Pull Request。
-5. 完整填写 PR 模板（`.github/pull_request_template.md`），并在描述中关联对应 Issue（例如 `Fixes #123`）。
-
-> 仓库内置 `PR Check` 门禁：若误将 PR 指向 `dev`，校验将自动阻断并提示切换目标分支为 `uat`。
+5. 完整填写 PR 描述，说明改动内容、本地验证结果，并在描述中关联对应 Issue（例如 `Fixes #123`，无则注明）。
 
 ### 2. Pull Request 核心要求
 
@@ -87,13 +68,13 @@ upstream/dev -> dev ->（按需合并）-> uat
   - **Bug 修复建议提供“旧代码失败 / 复现 → 新代码通过 / 修复”的对照证据**（优先通过新增回归单元测试证明，纯 Win32/UI 交互问题可附前后截图或录屏）。
   - 涉及新增依赖、编译选项或较大改动时，请执行 `cargo build --release` 并在 PR 中记录单文件体积变化。
   - 涉及界面、多屏、DPI、HDR、录屏或热键时，请附上 Windows 真机实测说明及对比截图/GIF。
-  - **未运行的检查必须在 PR 模板中逐条写明原因，不可省略隐瞒。**
+  - **未运行的检查必须在 PR 描述中逐条写明原因，不可省略隐瞒。**
 - **AI / Agent 辅助 PR 规范**：
   - 欢迎使用 AI 编程工具提效，但**贡献者须对提交的每一行代码与测试结果承担全部责任**。
   - 由 AI Agent 自动生成的 PR **须先以 Draft 状态发起**，待人工逐行审阅、补齐本地实测与回归验证证据后再转为 Ready for review；缺乏验证证据或未跑本地检查的 PR 不会进入正式评审。
 - **自动化门禁**：
-  - `CI & Release Build`（`windows-build`）与 `PR Check` 均为必过检查；任一失败、取消或未通过前，PR 不可合入。
-  - 触及 `.github/`、`scripts/`、`Cargo.toml`、`crates/rustpin-core/`、`crates/rustpin-platform/`、`updater.rs`、`config.rs` 等高风险路径时，将依据 `.github/CODEOWNERS` 由维护者重点审核。
+  - `CI`（`windows-check` / `CI Gate`）为必过检查；任一失败、取消或未通过前，PR 不可合入。
+  - 仓库仅保留 Windows CI 与 Windows Release 两条工作流，不包含 macOS CI、PR Check 或自动化 Issue/PR 模板。
 
 ---
 

@@ -15,7 +15,7 @@
 | `rustpin-platform` | 架构就绪 | 核心 Trait + `windows/` + `macos/` + `stub.rs` 已拆分；待 macOS 实机/CI 联调 |
 | `rustpin-ocr` | 依赖已解耦 | `windows` 仅 `cfg(windows)`；HTTP 已统一至 `ureq` (`native-tls`)；待 macOS Vision OCR 可选增强 |
 | `rustpin-recorder` | 部分跨平台 | `GifRecorder` 纯 Rust 已跨平台；`mp4.rs`（MediaFoundation）/ `audio.rs`（WASAPI）仅 Windows |
-| `rustpin-app` | 主循环已跨平台 | 全部业务窗口、主控制器与全部定时器已统一运行在进程主线程 Slint 事件循环；仅剩薄层 `win32_bridge`（`cfg(windows)`）；已接入 `macos-check` CI 与隐形 `TextInput` 中文 IME 候选框定位，待 macOS CI 实际验证 |
+| `rustpin-app` | 主循环已跨平台 | 全部业务窗口、主控制器与全部定时器已统一运行在进程主线程 Slint 事件循环；仅剩薄层 `win32_bridge`（`cfg(windows)`）；已接入隐形 `TextInput` 中文 IME 候选框定位，待 macOS 实机验证（当前 CI 仅 Windows） |
 
 ---
 
@@ -41,7 +41,7 @@
   - [x] `hotkey.rs`：`global-hotkey` 全局快捷键注册与键码映射
   - [x] `tray.rs`：`tray-icon` 菜单栏托盘占位
 - [x] 新增 `rustpin-app/src/app_events.rs`，将 `WM_HOTKEY`、`WM_COMMAND`、`WM_OPEN_UPDATE_SETTINGS` 统一收口为平台无关 `AppEvent`
-- [x] `.github/workflows/macos-ci.yml` 独立 `macos-check` 非阻塞检查已包含 `rustpin-app`（已静态排查并修复非 Windows 分支 `set_position` 类型错误与 `overlay_host` 缺失 `id` 绑定，待 GitHub Actions `macos-latest` 实际验证）
+- [~] 非 Windows 分支已完成静态排查并修复 `set_position` 类型错误与 `overlay_host` 缺失 `id` 绑定；独立 `macos-ci.yml` 已移除（当前仅保留 Windows CI 与 Windows Release），待后续恢复 macOS 发布时再接入 CI 与实机验证
 - [ ] macOS 实机/CI 联调：验证 `rfd` / `tray-icon` / `global-hotkey` 版本与编译，绑定 `muda::Menu` 常驻菜单与 `MenuEvent::receiver()`
 - [ ] macOS 权限引导与提示（屏幕录制、辅助功能、本地通知）
 - [x] 新增 `rustpin-app/src/controller_bus.rs`，将 11 条 `WM_USER` + `PostMessageW` 裸指针消息统一收敛为类型安全的 `ControllerMsg` 队列与可插拔唤醒器；移除 `pin.rs`、`record_ui/worker.rs`、`settings_ui/mod.rs`、`settings_ui/slint_bridge.rs`、`toast.rs` 中的控制器 `HWND`/`WM_USER` 依赖
