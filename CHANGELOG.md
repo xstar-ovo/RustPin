@@ -1,5 +1,25 @@
 # 更新日志
 
+## [v0.5.3] - 2026-12-25 — 系统代理更新支持与 OCR 界面精简
+
+### 新增功能
+- **应用内更新支持系统代理**：更新检查与安装包下载会读取系统代理配置（Windows 当前用户 Internet Settings 与 macOS `scutil --proxy`），优先使用已启用的 HTTPS 代理，其次回退 HTTP 代理；代理不可用或解析失败时自动保持直连。
+
+### 优化与性能
+- **OCR 识别界面精简**：截图与贴图的文字识别窗口精简为纯文字识别与复制，支持拖拽划选复制与一键复制全文，并同步更新图标、设置项与文档。
+
+### 升级与兼容提示
+- **移除图片翻译功能**：移除翻译服务配置字段、翻译引擎及翻译界面，仅保留 OCR 文字识别；历史 `config.toml` 中的翻译字段会被自动忽略，不影响其他配置读取。
+- **正式版通道说明**：本版本为 0.5 系列正式版（Latest），整合 0.5.0 / 0.5.1 预览版已发布的 Slint 设置中心、macOS arm64 安装包、系统深浅主题同步等更新；应用身份已切换为 RustShot 且更新源统一为 GitHub Releases，旧版本用户需手动下载安装，此后支持应用内自动更新。
+
+### 工程与构建
+- **CI 与发布流水线优化**：`uat` 推送与手动触发自动运行 macOS 跨平台检查（PR 仅执行 Windows 门禁），`ci-gate` 避免被 macOS runner 阻塞；预览版在 Windows 产物就绪后先行发布，正式版等待 Windows 与 macOS 全部构建成功后发布，并精简重复构建步骤。
+- **提交规范**：仓库提交规范更新为 Conventional Commits（英文类型前缀 + 中文摘要）。
+
+### 下载与校验
+- **GitHub Releases**：https://github.com/xstar-ovo/RustPin/releases/tag/v0.5.3
+- **发布文件**：`rustpin.exe`（Windows x64 单文件便携版）、`rustpin.exe.sha256`、`RustPin-windows-x64.zip`、`RustPin-macos-arm64.dmg` / `.sha256`（macOS Apple Silicon 安装包）、`rustpin-macos-arm64` / `.sha256`（应用内更新用裸可执行文件）
+
 ## [v0.5.1-preview.1] - 2026-12-25 — macOS arm64 安装包、深浅主题同步与设置持久化
 
 ### 新增功能
