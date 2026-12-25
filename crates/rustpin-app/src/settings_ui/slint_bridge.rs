@@ -1600,6 +1600,9 @@ fn ensure_settings_window(
     }
 
     // 日志 / 保存目录 / 复制环境与版本信息
+    win.on_open_data_dir(|| {
+        open_folder(&AppConfig::app_data_dir());
+    });
     win.on_open_logs_dir(|| {
         open_folder(&crate::logging::logs_dir());
     });

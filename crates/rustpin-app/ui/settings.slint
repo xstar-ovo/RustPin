@@ -143,6 +143,7 @@ export component SettingsWindow inherits Window {
     callback config-index-changed(string, int);
     callback config-string-changed(string, string);
     callback browse-data-dir();
+    callback open-data-dir();
     callback export-config();
     callback import-config();
     callback open-logs-dir();
@@ -498,6 +499,7 @@ export component SettingsWindow inherits Window {
                 import-config => { root.import-config(); }
                 export-config => { root.export-config(); }
                 browse-data-dir => { root.browse-data-dir(); }
+                open-data-dir => { root.open-data-dir(); }
                 open-logs-dir => { root.open-logs-dir(); }
             }
         }

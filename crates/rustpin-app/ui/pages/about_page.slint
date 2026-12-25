@@ -23,6 +23,7 @@ export component AboutPage inherits VerticalLayout {
     callback import-config();
     callback export-config();
     callback browse-data-dir();
+    callback open-data-dir();
     callback open-logs-dir();
 
     spacing: 0px;
@@ -243,6 +244,18 @@ export component AboutPage inherits VerticalLayout {
             has-icon: true;
             icon-src: @image-url("@/assets/icons/folder.svg");
             tooltip-text: root.data-dir-display;
+            clicked => { root.open-data-dir(); }
+        }
+
+        Text {
+            text: "·";
+            color: Palette.text-muted;
+            vertical-alignment: center;
+        }
+
+        PlainTextButton {
+            text: "更改目录";
+            tooltip-text: "更改配置与数据目录（自动迁移）";
             clicked => { root.browse-data-dir(); }
         }
     }
