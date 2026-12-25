@@ -34,7 +34,6 @@ pub(crate) enum ControllerMsg {
     SettingsApply,
     HistoryPin(CapturedFrame),
     BgUpdateDone {
-        source_key: String,
         started_at: u64,
         check: crate::updater::ReleaseCheck,
     },

@@ -113,10 +113,7 @@ fn maybe_notify_cached_update() {
         c.update_notified_version.clone_from(&info.latest);
         Some((
             format!("RustPin 有新版本 {}", info.latest),
-            format!(
-                "来自 {} · 点击前往设置，右键托盘可关闭提醒",
-                info.source.label()
-            ),
+            "点击前往设置查看更新，右键托盘可关闭提醒".to_string(),
         ))
     })
     .flatten();
@@ -300,7 +297,6 @@ impl AppController {
             || self.config.hotkey_pin != next.hotkey_pin
             || self.config.hotkey_toggle_pins != next.hotkey_toggle_pins;
         let auto_check_changed = self.config.update_check_interval != next.update_check_interval;
-        let update_source_changed = self.config.update_source != next.update_source;
         let expected_history_dir = AppConfig::app_data_dir().join("history");
         if self.history.root() != expected_history_dir {
             self.history = HistoryStore::open(expected_history_dir);
@@ -318,14 +314,10 @@ impl AppController {
             translate_ui::refresh_theme_if_open();
             settings_ui::refresh_theme_if_open();
         }
-        if update_source_changed {
-            self.config.update_etag.clear();
-            updater::set_cached_available_update(None);
-        }
         if !self.config.auto_check_update {
             self.bg_update_timer.stop();
             updater::set_cached_available_update(None);
-        } else if auto_check_changed || update_source_changed {
+        } else if auto_check_changed {
             let delay_ms = 60_000 + (update_schedule::unix_now() % 60_001);
             self.schedule_bg_update_check(Duration::from_millis(delay_ms));
         }
@@ -799,25 +791,15 @@ fn on_bg_update_timer() {
             return None;
         }
         c.update_in_flight = true;
-        Some((
-            c.config.update_source.clone(),
-            c.config.update_etag.clone(),
-            now,
-        ))
+        Some(now)
     })
     .flatten();
-
-    let Some((source_key, etag, started_at)) = check_job else {
+    let Some(started_at) = check_job else {
         return;
     };
-    let pref = updater::UpdateSourcePref::from_key(&source_key);
     std::thread::spawn(move || {
-        let check = updater::check_latest_release_cached(pref, &etag);
-        controller_bus::send(ControllerMsg::BgUpdateDone {
-            source_key,
-            started_at,
-            check,
-        });
+        let check = updater::check_latest_release();
+        controller_bus::send(ControllerMsg::BgUpdateDone { started_at, check });
     });
 }
 
@@ -845,7 +827,7 @@ mod win32_bridge {
     impl PlatformBridgeWindow {
         pub fn create() -> Result<Self, PlatformError> {
             let hinstance = unsafe { GetModuleHandleW(None)? };
-            let class_name = w!("RustPin.ControllerWindow");
+            let class_name = w!("RustShot.ControllerWindow");
             let wc = WNDCLASSW {
                 lpfnWndProc: Some(bridge_wnd_proc),
                 hInstance: hinstance.into(),
@@ -1179,15 +1161,11 @@ fn dispatch_controller_msg(msg: ControllerMsg) {
                 error!("failed to pin history image: {err}");
             }
         }
-        ControllerMsg::BgUpdateDone {
-            source_key,
-            started_at,
-            check,
-        } => {
+        ControllerMsg::BgUpdateDone { started_at, check } => {
             let outcome = with_controller_mut(|c| {
                 c.update_in_flight = false;
-                // 请求期间切换更新源或完成了较新的手动检查时，丢弃过期结果。
-                if c.config.update_source != source_key || c.config.last_check_time > started_at {
+                // 请求期间完成了较新的手动检查时，丢弃过期结果。
+                if c.config.last_check_time > started_at {
                     return None;
                 }
                 c.config.record_update_check(&check, true);
@@ -1209,17 +1187,14 @@ fn dispatch_controller_msg(msg: ControllerMsg) {
             if !enabled {
                 return;
             }
-            if let updater::UpdateCheckResult::UpdateAvailable {
-                ref latest, source, ..
-            } = res
-            {
+            if let updater::UpdateCheckResult::UpdateAvailable { ref latest, .. } = res {
                 if update_schedule::should_suppress_version(&ignored, latest) {
                     return;
                 }
                 updater::sync_cached_from_check_result(&res);
                 with_controller(AppController::refresh_tray_tooltip);
                 settings_ui::refresh_update_badge();
-                info!(latest = %latest, source = source.label(), "background update available");
+                info!(latest = %latest, "background update available");
                 maybe_notify_cached_update();
             } else {
                 updater::sync_cached_from_check_result(&res);

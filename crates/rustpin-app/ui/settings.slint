@@ -136,7 +136,6 @@ export component SettingsWindow inherits Window {
     in-out property <string> update-progress-text: "";
     in-out property <string> update-button-label: "检查更新";
     in-out property <int> update-interval-index: 0;
-    in-out property <int> update-source-index: 0;
 
     // 回调
     callback tab-changed(int);
@@ -492,7 +491,6 @@ export component SettingsWindow inherits Window {
                 update-progress-text <=> root.update-progress-text;
                 update-button-label <=> root.update-button-label;
                 update-interval-index <=> root.update-interval-index;
-                update-source-index <=> root.update-source-index;
                 config-index-changed(k, idx) => { root.config-index-changed(k, idx); }
                 copy-env-info => { root.copy-env-info(); }
                 check-update-clicked => { root.check-update-clicked(); }

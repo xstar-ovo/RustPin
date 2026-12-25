@@ -15,7 +15,6 @@ export component AboutPage inherits VerticalLayout {
     in-out property <string> update-progress-text: "";
     in-out property <string> update-button-label: "检查更新";
     in-out property <int> update-interval-index: 0;
-    in-out property <int> update-source-index: 0;
 
     callback config-index-changed(string, int);
     callback copy-env-info();
@@ -126,7 +125,7 @@ export component AboutPage inherits VerticalLayout {
             }
         }
 
-        // 频率/更新源选择（独立居中行，避免状态文案过长时挤出视野）
+        // 检查更新频率选择（独立居中行，避免状态文案过长时挤出视野）
         HorizontalLayout {
             alignment: center;
             spacing: 8px;
@@ -138,22 +137,6 @@ export component AboutPage inherits VerticalLayout {
                 model: ["每天", "每周", "仅手动"];
                 current-index <=> root.update-interval-index;
                 selected => { root.config-index-changed("update_interval", root.update-interval-index); }
-            }
-
-            Text {
-                text: "·";
-                font-size: 12px;
-                color: Palette.text-muted;
-                vertical-alignment: center;
-            }
-
-            FlatComboBox {
-                borderless: true;
-                width: 100px;
-                popup-width: 116px;
-                model: ["CNB 国内源", "GitHub"];
-                current-index <=> root.update-source-index;
-                selected => { root.config-index-changed("update_source", root.update-source-index); }
             }
         }
 
@@ -264,13 +247,13 @@ export component AboutPage inherits VerticalLayout {
         }
     }
 
-    // 页脚第二行：版权 / 日志 / 交流群
+    // 页脚第二行：版权 / 日志 / 更新日志
     HorizontalLayout {
         alignment: start;
         spacing: 4px;
 
         Text {
-            text: "© Just4Pepsi";
+            text: "© xstar-ovo";
             font-size: 12px;
             color: Palette.text-muted;
             vertical-alignment: center;
@@ -300,19 +283,6 @@ export component AboutPage inherits VerticalLayout {
             text: "更新日志";
             tooltip-text: "查看版本发布记录";
             clicked => { root.open-external-link("releases"); }
-        }
-
-        Rectangle {
-            horizontal-stretch: 1;
-        }
-
-        PlainTextButton {
-            text: "RustPin 交流群";
-            has-icon: true;
-            icon-src: @image-url("@/assets/icons/arrow-up-right.svg");
-            text-color: Palette.text-accent;
-            tooltip-text: "打开 RustPin 交流群";
-            clicked => { root.open-external-link("feedback"); }
         }
     }
 }

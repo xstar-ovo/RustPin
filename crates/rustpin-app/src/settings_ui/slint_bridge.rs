@@ -32,7 +32,7 @@ use crate::theme;
 use crate::updater::{
     cached_available_update, check_latest_release, download_and_install,
     sync_cached_from_check_result, AvailableUpdate, DownloadProgress, UpdateCheckResult,
-    UpdateSource, UpdateSourcePref, CURRENT_VERSION,
+    CURRENT_VERSION,
 };
 
 use super::{ActiveHotkeys, BannerRequest, ToastAction, ToastRequest, TranslateOpenRequest};
@@ -83,10 +83,9 @@ use translate_host::{
     open_translate_on_slint_thread, refresh_translate_theme_on_slint_thread,
 };
 
-const REPO_URL: &str = "https://github.com/just4pepsi/RustPin";
-const ISSUES_URL: &str = "https://github.com/just4pepsi/RustPin/issues";
-const RELEASES_URL: &str = "https://github.com/just4pepsi/RustPin/releases";
-const FEEDBACK_URL: &str = "https://docs.qq.com/doc/DSmdNaGpNaGxtaHJR";
+const REPO_URL: &str = "https://github.com/xstar-ovo/RustPin";
+const ISSUES_URL: &str = "https://github.com/xstar-ovo/RustPin/issues";
+const RELEASES_URL: &str = "https://github.com/xstar-ovo/RustPin/releases";
 
 type SaveCallback = Box<dyn Fn(AppConfig) -> (ActiveHotkeys, Option<String>) + 'static>;
 
@@ -995,7 +994,6 @@ fn apply_config_to_ui(win: &SettingsWindow, cfg: &AppConfig) {
         _ => 0,
     };
     win.set_update_interval_index(interval_idx);
-    win.set_update_source_index(if cfg.update_source == "github" { 1 } else { 0 });
     if let Some(info) = cached_available_update() {
         win.set_update_status_text(format!("发现新版本 {}", info.latest).into());
         win.set_update_status_color(Color::from_rgb_u8(0x25, 0x89, 0xFF));
@@ -1339,9 +1337,6 @@ fn ensure_settings_window(
                     }
                     .into();
                     cfg.auto_check_update = idx != 2;
-                }
-                "update_source" => {
-                    cfg.update_source = if idx == 1 { "github" } else { "cnb" }.into();
                 }
                 _ => return,
             }
@@ -1897,12 +1892,11 @@ fn ensure_settings_window(
     // 检查更新 / 下载并安装更新
     {
         let win_weak = win.as_weak();
-        let st = state.clone();
         win.on_check_update_clicked(move || {
             if UPDATE_BUSY.swap(true, Ordering::SeqCst) {
                 return;
             }
-            if let Some(AvailableUpdate { latest, source, .. }) = cached_available_update() {
+            if let Some(AvailableUpdate { latest, .. }) = cached_available_update() {
                 if let Some(w) = win_weak.upgrade() {
                     w.set_update_busy(true);
                     w.set_update_downloading(true);
@@ -1913,14 +1907,13 @@ fn ensure_settings_window(
                     w.set_update_status_color(Color::from_rgb_u8(0x25, 0x89, 0xFF));
                 }
                 thread::spawn(move || {
-                    let res = download_and_install(&latest, source, &mut |progress| {
+                    let res = download_and_install(&latest, &mut |progress| {
                         send_ui_cmd(UiCmd::UpdateDownloadProgress(progress));
                     });
                     send_ui_cmd(UiCmd::UpdateInstallDone(res));
                 });
                 return;
             }
-            let pref = UpdateSourcePref::from_key(&st.borrow().update_source);
             if let Some(w) = win_weak.upgrade() {
                 w.set_update_busy(true);
                 w.set_update_downloading(false);
@@ -1928,7 +1921,7 @@ fn ensure_settings_window(
                 w.set_update_status_text("正在查询最新版本…".into());
             }
             thread::spawn(move || {
-                let check = check_latest_release(pref);
+                let check = check_latest_release();
                 sync_cached_from_check_result(&check.result);
                 send_ui_cmd(UiCmd::UpdateChecked(check.result));
             });
@@ -1939,7 +1932,6 @@ fn ensure_settings_window(
     win.on_open_external_link(|kind| match kind.as_str() {
         "issues" => open_url(ISSUES_URL),
         "releases" => open_url(RELEASES_URL),
-        "feedback" => open_url(FEEDBACK_URL),
         _ => open_url(REPO_URL),
     });
 
@@ -3357,12 +3349,8 @@ fn dispatch_settings_cmd(cmd: UiCmd) {
                 w.set_update_button_label("检查更新".into());
                 w.set_update_ready_to_install(false);
                 match res {
-                    UpdateCheckResult::UpdateAvailable { latest, source, .. } => {
-                        let src = match source {
-                            UpdateSource::Cnb => "CNB",
-                            UpdateSource::GitHub => "GitHub",
-                        };
-                        w.set_update_status_text(format!("发现新版本 {latest}（{src}）").into());
+                    UpdateCheckResult::UpdateAvailable { latest, .. } => {
+                        w.set_update_status_text(format!("发现新版本 {latest}").into());
                         w.set_update_status_color(Color::from_rgb_u8(0x25, 0x89, 0xFF));
                         w.set_update_ready_to_install(true);
                         w.set_update_button_label(format!("立即更新 {latest}").into());
@@ -3377,10 +3365,6 @@ fn dispatch_settings_cmd(cmd: UiCmd) {
                     UpdateCheckResult::NoReleasePublished { .. } => {
                         w.set_update_status_text("暂未发布新版本".into());
                         w.set_update_status_color(Color::from_rgb_u8(0x87, 0x92, 0xA3));
-                    }
-                    UpdateCheckResult::NotModified => {
-                        w.set_update_status_text("当前已是最新（缓存未变化）".into());
-                        w.set_update_status_color(Color::from_rgb_u8(0x22, 0xC5, 0x5E));
                     }
                     UpdateCheckResult::Failed(err) => {
                         w.set_update_status_text(err.into());

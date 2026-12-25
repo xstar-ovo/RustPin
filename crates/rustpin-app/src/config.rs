@@ -89,7 +89,7 @@ impl Default for AnnotationPrefs {
     }
 }
 
-/// 应用全局持久化配置（零外部序列化依赖，以标准 TOML 键值落盘至 `%APPDATA%\RustPin\config.toml`）。
+/// 应用全局持久化配置（零外部序列化依赖，以标准 TOML 键值落盘至 `%APPDATA%\RustShot\config.toml`）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppConfig {
     pub auto_save: bool,
@@ -168,8 +168,6 @@ pub struct AppConfig {
     pub theme_border_color: String,
     /// 输入框、次级按钮和复选框边界色。
     pub theme_control_border_color: String,
-    /// 检查更新源：`cnb` / `github`。
-    pub update_source: String,
     /// 启动时自动检查新版本并展示托盘/红点/桌面提醒（关闭后仍可手动检查更新）。
     pub auto_check_update: bool,
     /// 用户选择暂不提醒的版本标签（例如 `v0.4.0`）。
@@ -180,8 +178,6 @@ pub struct AppConfig {
     pub last_check_time: u64,
     /// 跳过提醒的版本标签。
     pub skipped_version: String,
-    /// 更新源条件请求缓存标识。
-    pub update_etag: String,
     /// 下次自动重试时间及连续失败次数。
     pub update_retry_at: u64,
     pub update_failures: u8,
@@ -262,13 +258,11 @@ impl Default for AppConfig {
             theme_button_hover_color: "#1976EB".into(),
             theme_border_color: "#E2E6ED".into(),
             theme_control_border_color: "#D8DEE8".into(),
-            update_source: "cnb".into(),
             auto_check_update: true,
             ignored_update_version: String::new(),
             update_check_interval: "daily".into(),
             last_check_time: 0,
             skipped_version: String::new(),
-            update_etag: String::new(),
             update_retry_at: 0,
             update_failures: 0,
             show_shortcut_guide: true,
@@ -292,7 +286,7 @@ impl AppConfig {
         default_app_data_dir()
     }
 
-    /// 获取当前生效的配置与数据根目录（默认 `%APPDATA%\RustPin`，可通过设置迁移至自定义路径）。
+    /// 获取当前生效的配置与数据根目录（默认 `%APPDATA%\RustShot`，可通过设置迁移至自定义路径）。
     pub fn app_data_dir() -> PathBuf {
         let lock = ACTIVE_DATA_DIR.get_or_init(|| RwLock::new(resolve_initial_data_dir()));
         lock.read()
@@ -324,9 +318,9 @@ impl AppConfig {
             .join(normalized)
     }
 
-    /// 切换配置与数据根目录（传入 `None` 表示恢复默认的 `%APPDATA%\RustPin`）。
+    /// 切换配置与数据根目录（传入 `None` 表示恢复默认的 `%APPDATA%\RustShot`）。
     ///
-    /// - 采用 `%APPDATA%\RustPin\.data_dir` 纯文本指针记录自定义路径，不再写入注册表；
+    /// - 采用 `%APPDATA%\RustShot\.data_dir` 纯文本指针记录自定义路径，不再写入注册表；
     /// - 若目标目录尚无 `config.toml`，会自动迁移 `config.toml`、`error.log`、`logs/`、`history/`、`models/` 与 `pictures/`；
     /// - 若目标目录已存在 `config.toml`，则直接切换并加载目标目录配置，避免覆盖已有备份。
     pub fn change_data_dir(
@@ -430,9 +424,6 @@ impl AppConfig {
             self.last_check_time = crate::update_schedule::unix_now();
             self.update_retry_at = 0;
             self.update_failures = 0;
-            if let Some(etag) = &check.etag {
-                self.update_etag.clone_from(etag);
-            }
         }
     }
 
@@ -717,10 +708,6 @@ impl AppConfig {
             "theme_control_border_color = \"{}\"\n",
             escape_toml(&self.theme_control_border_color)
         ));
-        out.push_str(&format!(
-            "update_source = \"{}\"\n",
-            escape_toml(&self.update_source)
-        ));
         out.push_str(&format!("auto_check_update = {}\n", self.auto_check_update));
         out.push_str(&format!(
             "update_check_interval = \"{}\"\nlast_check_time = {}\nupdate_retry_at = {}\nupdate_failures = {}\n",
@@ -733,12 +720,6 @@ impl AppConfig {
             out.push_str(&format!(
                 "skipped_version = \"{}\"\n",
                 escape_toml(&self.skipped_version)
-            ));
-        }
-        if !self.update_etag.is_empty() {
-            out.push_str(&format!(
-                "update_etag = \"{}\"\n",
-                escape_toml(&self.update_etag)
             ));
         }
         if !self.ignored_update_version.trim().is_empty() {
@@ -1063,12 +1044,6 @@ impl AppConfig {
                 "theme_control_border_color" => {
                     cfg.theme_control_border_color = normalize_theme_color(val, "#D8DEE8")
                 }
-                "update_source" => {
-                    let s = unescape_toml(val);
-                    if matches!(s.as_str(), "auto" | "cnb" | "github") {
-                        cfg.update_source = if s == "auto" { "cnb".into() } else { s };
-                    }
-                }
                 "auto_check_update" => {
                     if let Ok(b) = val.parse::<bool>() {
                         cfg.auto_check_update = b;
@@ -1084,7 +1059,6 @@ impl AppConfig {
                 }
                 "last_check_time" => cfg.last_check_time = val.parse().unwrap_or(0),
                 "skipped_version" => cfg.skipped_version = unescape_toml(val),
-                "update_etag" => cfg.update_etag = unescape_toml(val),
                 "update_retry_at" => cfg.update_retry_at = val.parse().unwrap_or(0),
                 "update_failures" => cfg.update_failures = val.parse::<u8>().unwrap_or(0).min(3),
                 "ai_ocr_endpoint" => cfg.ai_ocr_endpoint = unescape_toml(val),
@@ -1412,7 +1386,7 @@ fn normalize_dir_key(path: &Path) -> String {
 }
 
 fn resolve_initial_data_dir() -> PathBuf {
-    if let Ok(env_dir) = std::env::var("RUSTPIN_DATA_DIR") {
+    if let Ok(env_dir) = std::env::var("RUSTSHOT_DATA_DIR") {
         let trimmed = env_dir.trim();
         if !trimmed.is_empty() {
             return PathBuf::from(trimmed);

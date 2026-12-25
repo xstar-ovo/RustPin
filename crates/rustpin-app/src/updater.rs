@@ -1,4 +1,4 @@
-//! 在线更新：多源版本检测（CNB / GitHub）+ 应用内一键热更新（下载 → SHA-256 校验 → 原子替换 → 自动重启）。
+//! 在线更新：GitHub Releases 版本检测 + 应用内一键热更新（下载 → SHA-256 校验 → 原子替换 → 自动重启）。
 
 use std::fs::{self, File};
 use std::io::{Read, Write};
@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use rustpin_platform::APP_IDENTITY;
 
 use crate::sha256::{parse_sha256_text, Sha256};
 
@@ -14,13 +16,16 @@ pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// 热更新后新进程的启动参数：等待旧进程释放单实例锁后再接管。
 pub const AFTER_UPDATE_ARG: &str = "--after-update";
 
-const CNB_HOST: &str = "cnb.cool";
-const CNB_API_HOST: &str = "api.cnb.cool";
-const CNB_REPO: &str = "rustpin.cnb/RustPin";
-
 const GITHUB_HOST: &str = "github.com";
-const GITHUB_API_HOST: &str = "api.github.com";
-const GITHUB_REPO: &str = "just4pepsi/RustPin";
+const GITHUB_REPO: &str = "xstar-ovo/RustPin";
+
+fn release_page_url(tag: &str) -> String {
+    format!("https://{GITHUB_HOST}/{GITHUB_REPO}/releases/tag/{tag}")
+}
+
+fn asset_url(tag: &str, name: &str) -> String {
+    format!("https://{GITHUB_HOST}/{GITHUB_REPO}/releases/download/{tag}/{name}")
+}
 
 #[cfg(target_os = "windows")]
 const ASSET_NAME: &str = "rustpin.exe";
@@ -53,7 +58,6 @@ static CACHED_UPDATE: Mutex<Option<AvailableUpdate>> = Mutex::new(None);
 pub struct AvailableUpdate {
     pub latest: String,
     pub url: String,
-    pub source: UpdateSource,
 }
 
 pub fn cached_available_update() -> Option<AvailableUpdate> {
@@ -69,76 +73,16 @@ pub fn set_cached_available_update(update: Option<AvailableUpdate>) {
 /// 根据一次更新检查结果同步全局新版本缓存；网络失败时保留已有缓存，避免误消红点。
 pub fn sync_cached_from_check_result(res: &UpdateCheckResult) {
     match res {
-        UpdateCheckResult::UpdateAvailable {
-            latest,
-            url,
-            source,
-            ..
-        } => set_cached_available_update(Some(AvailableUpdate {
-            latest: latest.clone(),
-            url: url.clone(),
-            source: *source,
-        })),
+        UpdateCheckResult::UpdateAvailable { latest, url, .. } => {
+            set_cached_available_update(Some(AvailableUpdate {
+                latest: latest.clone(),
+                url: url.clone(),
+            }));
+        }
         UpdateCheckResult::UpToDate { .. } | UpdateCheckResult::NoReleasePublished { .. } => {
             set_cached_available_update(None);
         }
-        UpdateCheckResult::Failed(_) | UpdateCheckResult::NotModified => {}
-    }
-}
-
-/// 单个更新源。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UpdateSource {
-    Cnb,
-    GitHub,
-}
-
-impl UpdateSource {
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::Cnb => "CNB 国内源",
-            Self::GitHub => "GitHub",
-        }
-    }
-
-    fn release_page_url(self, tag: &str) -> String {
-        match self {
-            Self::Cnb => format!("https://{CNB_HOST}/{CNB_REPO}/-/releases/tag/{tag}"),
-            Self::GitHub => format!("https://{GITHUB_HOST}/{GITHUB_REPO}/releases/tag/{tag}"),
-        }
-    }
-
-    fn asset_url(self, tag: &str, name: &str) -> String {
-        match self {
-            Self::Cnb => format!("https://{CNB_HOST}/{CNB_REPO}/-/releases/download/{tag}/{name}"),
-            Self::GitHub => {
-                format!("https://{GITHUB_HOST}/{GITHUB_REPO}/releases/download/{tag}/{name}")
-            }
-        }
-    }
-}
-
-/// 用户在设置中选择的更新源策略。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UpdateSourcePref {
-    Cnb,
-    GitHub,
-}
-
-impl UpdateSourcePref {
-    pub fn from_key(key: &str) -> Self {
-        match key {
-            "cnb" => Self::Cnb,
-            "github" => Self::GitHub,
-            _ => Self::Cnb,
-        }
-    }
-
-    fn sources(self) -> &'static [UpdateSource] {
-        match self {
-            Self::Cnb => &[UpdateSource::Cnb],
-            Self::GitHub => &[UpdateSource::GitHub],
-        }
+        UpdateCheckResult::Failed(_) => {}
     }
 }
 
@@ -147,19 +91,15 @@ impl UpdateSourcePref {
 pub enum UpdateCheckResult {
     UpToDate {
         current: String,
-        source: UpdateSource,
     },
     UpdateAvailable {
         current: String,
         latest: String,
         url: String,
-        source: UpdateSource,
     },
     NoReleasePublished {
         current: String,
     },
-    /// 条件请求成功，保留已有的新版本缓存。
-    NotModified,
     Failed(String),
 }
 
@@ -170,11 +110,10 @@ pub struct DownloadProgress {
     pub total: Option<u64>,
 }
 
-/// 一次检查结果及该更新源对应的缓存标识；仅在主线程合并进配置。
+/// 一次检查结果；仅在主线程合并进配置。
 #[derive(Debug)]
 pub struct ReleaseCheck {
     pub result: UpdateCheckResult,
-    pub etag: Option<String>,
 }
 
 struct HttpResponse {
@@ -213,107 +152,6 @@ fn is_safe_tag(tag: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
 }
 
-/// 从 JSON 对象顶层定位指定键的值起始下标（零外部依赖，忽略嵌套对象中的同名键）。
-fn find_json_value_start(json: &str, key: &str) -> Option<usize> {
-    let bytes = json.as_bytes();
-    let mut i = 0usize;
-    let mut brace_depth = 0usize;
-    let mut bracket_depth = 0usize;
-
-    while i < bytes.len() {
-        match bytes[i] {
-            b'{' => {
-                brace_depth += 1;
-                i += 1;
-            }
-            b'}' => {
-                brace_depth = brace_depth.saturating_sub(1);
-                i += 1;
-            }
-            b'[' => {
-                bracket_depth += 1;
-                i += 1;
-            }
-            b']' => {
-                bracket_depth = bracket_depth.saturating_sub(1);
-                i += 1;
-            }
-            b'"' => {
-                let (parsed, next_idx) = parse_json_string_at(json, i)?;
-                i = next_idx;
-
-                if brace_depth == 1 && bracket_depth == 0 {
-                    let mut j = i;
-                    while j < bytes.len() && bytes[j].is_ascii_whitespace() {
-                        j += 1;
-                    }
-                    if j < bytes.len() && bytes[j] == b':' {
-                        j += 1;
-                        while j < bytes.len() && bytes[j].is_ascii_whitespace() {
-                            j += 1;
-                        }
-                        if parsed == key {
-                            return Some(j);
-                        }
-                        i = j;
-                    }
-                }
-            }
-            _ => {
-                i += 1;
-            }
-        }
-    }
-    None
-}
-
-/// 从 JSON 对象顶层提取指定字符串字段（零外部依赖，忽略嵌套对象中的同名键）。
-pub fn extract_json_string(json: &str, key: &str) -> Option<String> {
-    let idx = find_json_value_start(json, key)?;
-    if json.as_bytes().get(idx) == Some(&b'"') {
-        let (val, _) = parse_json_string_at(json, idx)?;
-        return Some(val);
-    }
-    None
-}
-
-/// 从 JSON 对象顶层提取指定布尔字段。
-fn extract_json_bool(json: &str, key: &str) -> Option<bool> {
-    let rest = json.get(find_json_value_start(json, key)?..)?;
-    if rest.starts_with("true") {
-        Some(true)
-    } else if rest.starts_with("false") {
-        Some(false)
-    } else {
-        None
-    }
-}
-
-fn parse_json_string_at(json: &str, start_quote: usize) -> Option<(String, usize)> {
-    let rest = json.get(start_quote + 1..)?;
-    let mut out = String::new();
-    let mut chars = rest.char_indices();
-    while let Some((rel_idx, ch)) = chars.next() {
-        match ch {
-            '"' => return Some((out, start_quote + 1 + rel_idx + 1)),
-            '\\' => {
-                let (_, esc) = chars.next()?;
-                match esc {
-                    '"' => out.push('"'),
-                    '\\' => out.push('\\'),
-                    '/' => out.push('/'),
-                    'n' => out.push('\n'),
-                    'r' => out.push('\r'),
-                    't' => out.push('\t'),
-                    other => out.push(other),
-                }
-            }
-            other => out.push(other),
-        }
-    }
-    None
-}
-
 /// 解析 `https://host[:port]/path` 形式的 URL。
 fn parse_https_url(url: &str) -> Option<(String, u16, String)> {
     let rest = url.strip_prefix("https://")?;
@@ -335,133 +173,63 @@ fn parse_https_url(url: &str) -> Option<(String, u16, String)> {
 // 版本检测
 // ---------------------------------------------------------------------------
 
-/// 手动检查不发送缓存标识，以便随时重新发现已跳过的版本。
-pub fn check_latest_release(pref: UpdateSourcePref) -> ReleaseCheck {
-    check_latest_release_cached(pref, "")
-}
-
-/// 在后台线程发起跨平台 HTTPS 请求；检查只读取 Release 清单，不触发下载安装。
-pub fn check_latest_release_cached(pref: UpdateSourcePref, etag: &str) -> ReleaseCheck {
-    let source = pref.sources()[0];
-    let (host, path, accept) = match source {
-        UpdateSource::Cnb => (
-            CNB_API_HOST,
-            format!("/{CNB_REPO}/-/releases/latest"),
-            "application/vnd.cnb.api+json",
-        ),
-        UpdateSource::GitHub => (
-            GITHUB_API_HOST,
-            format!("/repos/{GITHUB_REPO}/releases/latest"),
-            "application/vnd.github+json",
-        ),
-    };
-    let mut headers = vec![("Accept", accept)];
-    if valid_etag(etag) {
-        headers.push(("If-None-Match", etag));
-    }
-    let response = get_release_manifest(host, &path, &headers);
-    match response {
-        Ok((status, body, received_etag)) => {
-            let result = match status {
-                304 if valid_etag(etag) => UpdateCheckResult::NotModified,
-                200 => match extract_json_string(&body, "tag_name") {
-                    Some(tag) if is_safe_tag(&tag) && parse_semver(&tag).is_some() => {
-                        let is_prerelease = tag.contains('-')
-                            || extract_json_bool(&body, "prerelease") == Some(true);
-                        if !is_prerelease && is_newer_version(CURRENT_VERSION, &tag) {
-                            UpdateCheckResult::UpdateAvailable {
-                                current: CURRENT_VERSION.into(),
-                                url: source.release_page_url(&tag),
-                                latest: tag,
-                                source,
-                            }
-                        } else {
-                            UpdateCheckResult::UpToDate {
-                                current: CURRENT_VERSION.into(),
-                                source,
-                            }
-                        }
-                    }
-                    _ => {
-                        UpdateCheckResult::Failed(format!("{} 返回的版本格式异常", source.label()))
-                    }
-                },
-                404 => UpdateCheckResult::NoReleasePublished {
-                    current: CURRENT_VERSION.into(),
-                },
-                403 | 429 => UpdateCheckResult::Failed(format!(
-                    "{} 请求被限流或拒绝 (HTTP {status})，请稍后重试",
-                    source.label()
-                )),
-                _ => UpdateCheckResult::Failed(format!("{} 返回 HTTP {status}", source.label())),
-            };
-            // 失败不污染缓存；200 未提供 ETag 时必须清除旧值。
-            let etag = if matches!(result, UpdateCheckResult::Failed(_)) {
-                None
-            } else if status == 304 {
-                Some(received_etag.unwrap_or_else(|| etag.into()))
-            } else {
-                Some(received_etag.unwrap_or_default())
-            };
-            ReleaseCheck { result, etag }
-        }
-        Err(error) => ReleaseCheck {
-            result: UpdateCheckResult::Failed(format!("{}：{error}", source.label())),
-            etag: None,
-        },
-    }
-}
-
-fn valid_etag(value: &str) -> bool {
-    !value.is_empty() && value.len() <= 1024 && !value.contains(['\r', '\n'])
-}
-
-/// 各同步阶段共享 15 秒截止时间；连接最多 5 秒，响应体有大小和剩余时间限制。
-fn get_release_manifest(
-    host: &str,
-    path: &str,
-    headers: &[(&str, &str)],
-) -> Result<(u32, String, Option<String>), String> {
-    let deadline = Instant::now() + Duration::from_secs(15);
-    let url = format!("https://{host}{path}");
+/// 检查 GitHub 最新稳定版；只读取 `/releases/latest` 的跳转地址，不调用 API，避免匿名限流。
+pub fn check_latest_release() -> ReleaseCheck {
+    let url = format!("https://{GITHUB_HOST}/{GITHUB_REPO}/releases/latest");
     let agent = build_agent(Duration::from_secs(5), Duration::from_secs(15), false);
-    let mut req = agent.get(&url);
-    for (k, v) in headers {
-        req = req.header(*k, *v);
-    }
-    let resp = req
-        .call()
-        .map_err(|e| format!("接收响应失败，请检查网络或代理 ({e})"))?;
+    let resp = match agent.get(&url).header("Accept", "text/html").call() {
+        Ok(resp) => resp,
+        Err(error) => {
+            return ReleaseCheck {
+                result: UpdateCheckResult::Failed(format!(
+                    "GitHub：接收响应失败，请检查网络或代理 ({error})"
+                )),
+            };
+        }
+    };
     let status = u32::from(resp.status().as_u16());
-    let etag = resp
+    let location = resp
         .headers()
-        .get("etag")
-        .and_then(|v| v.to_str().ok())
-        .map(str::to_string)
-        .filter(|value| valid_etag(value));
-    if status != 200 {
-        return Ok((status, String::new(), etag));
-    }
-    let mut body = Vec::new();
-    let mut chunk = [0u8; 8192];
-    let mut reader = resp.into_body().into_reader();
-    loop {
-        if Instant::now() >= deadline {
-            return Err("检查更新超时（15 秒）".into());
-        }
-        let count = reader
-            .read(&mut chunk)
-            .map_err(|error| format!("读取更新清单失败 ({error})"))?;
-        if count == 0 {
-            break;
-        }
-        body.extend_from_slice(&chunk[..count]);
-        if body.len() > 512 * 1024 {
-            return Err("更新清单超过大小限制".into());
-        }
-    }
-    let body = String::from_utf8(body).map_err(|_| "更新清单编码异常")?;
-    Ok((status, body, etag))
+        .get("location")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_string);
+
+    let result = match status {
+        301 | 302 | 303 | 307 | 308 => match location.as_deref().and_then(tag_from_latest_location)
+        {
+            Some(tag) => {
+                if is_newer_version(CURRENT_VERSION, &tag) {
+                    UpdateCheckResult::UpdateAvailable {
+                        current: CURRENT_VERSION.into(),
+                        url: release_page_url(&tag),
+                        latest: tag,
+                    }
+                } else {
+                    UpdateCheckResult::UpToDate {
+                        current: CURRENT_VERSION.into(),
+                    }
+                }
+            }
+            None => UpdateCheckResult::NoReleasePublished {
+                current: CURRENT_VERSION.into(),
+            },
+        },
+        404 => UpdateCheckResult::NoReleasePublished {
+            current: CURRENT_VERSION.into(),
+        },
+        403 | 429 => UpdateCheckResult::Failed(format!(
+            "GitHub 请求被限流或拒绝 (HTTP {status})，请稍后重试"
+        )),
+        _ => UpdateCheckResult::Failed(format!("GitHub 返回 HTTP {status}")),
+    };
+    ReleaseCheck { result }
+}
+
+/// 从 GitHub `releases/latest` 的跳转地址中提取合法的版本标签。
+fn tag_from_latest_location(location: &str) -> Option<String> {
+    let (_, tag) = location.split_once("/releases/tag/")?;
+    let tag = tag.split(['?', '#']).next()?.trim_end_matches('/');
+    (is_safe_tag(tag) && parse_semver(tag).is_some()).then(|| tag.to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -470,11 +238,8 @@ fn get_release_manifest(
 
 /// 下载并校验指定版本，启动替换脚本。调用方需尽快退出当前进程，
 /// 脚本等待单实例句柄释放后替换文件并重启。
-///
-/// `primary` 为检测到新版本的源。
 pub fn download_and_install(
     tag: &str,
-    primary: UpdateSource,
     progress: &mut dyn FnMut(DownloadProgress),
 ) -> Result<(), String> {
     if !is_safe_tag(tag) {
@@ -483,7 +248,7 @@ pub fn download_and_install(
     if INSTALL_IN_PROGRESS.swap(true, Ordering::SeqCst) {
         return Err("已有更新任务正在进行".into());
     }
-    let result = download_and_install_inner(tag, primary, progress);
+    let result = download_and_install_inner(tag, progress);
     if result.is_err() {
         INSTALL_IN_PROGRESS.store(false, Ordering::SeqCst);
     }
@@ -492,29 +257,27 @@ pub fn download_and_install(
 
 fn download_and_install_inner(
     tag: &str,
-    primary: UpdateSource,
     progress: &mut dyn FnMut(DownloadProgress),
 ) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| format!("无法定位当前程序路径 ({e})"))?;
     let staged = sibling_path(&exe, "new")?;
 
-    if let Err(err) = download_verified(primary, tag, &staged, progress) {
+    if let Err(err) = download_verified(tag, &staged, progress) {
         let _ = fs::remove_file(&staged);
-        return Err(format!("{}: {err}", primary.label()));
+        return Err(format!("GitHub：{err}"));
     }
 
     install_staged(&exe, &staged)
 }
 
-/// 从指定源下载安装包到 `dest`，并以发布方提供的 `.sha256` 校验完整性。
+/// 从 GitHub Releases 下载安装包到 `dest`，并以发布方提供的 `.sha256` 校验完整性。
 fn download_verified(
-    source: UpdateSource,
     tag: &str,
     dest: &Path,
     progress: &mut dyn FnMut(DownloadProgress),
 ) -> Result<(), String> {
     // 1. 先取校验文件（体积极小），缺失则拒绝更新，杜绝未校验的二进制落盘替换
-    let sum_url = source.asset_url(tag, CHECKSUM_ASSET_NAME);
+    let sum_url = asset_url(tag, CHECKSUM_ASSET_NAME);
     let expected = {
         let resp = https_get_url(&sum_url, 10_000)?;
         match resp.status {
@@ -525,7 +288,7 @@ fn download_verified(
     };
 
     // 2. 流式下载并边下边算 SHA-256
-    let exe_url = source.asset_url(tag, ASSET_NAME);
+    let exe_url = asset_url(tag, ASSET_NAME);
     let actual = download_to_file(&exe_url, dest, progress)?;
 
     // 3. 摘要比对（防运营商劫持、CDN 脏缓存、断流残包）
@@ -540,7 +303,7 @@ fn sibling_path(exe: &Path, tag: &str) -> Result<PathBuf, String> {
     let stem = exe
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "rustpin".into());
+        .unwrap_or_else(|| APP_IDENTITY.to_ascii_lowercase());
     #[cfg(target_os = "windows")]
     {
         Ok(dir.join(format!("{stem}.{tag}.exe")))
@@ -566,7 +329,7 @@ $exe = '{}'
 $staged = '{}'
 $old = '{}'
 $parentProcess = Get-Process -Id {} -ErrorAction SilentlyContinue
-if ($parentProcess -and -not $parentProcess.WaitForExit(30000)) {{ throw 'RustPin did not exit in time' }}
+if ($parentProcess -and -not $parentProcess.WaitForExit(30000)) {{ throw 'Application did not exit in time' }}
 $backedUp = $false
 try {{
   if (Test-Path -LiteralPath $exe) {{ Move-Item -LiteralPath $exe -Destination $old -Force; $backedUp = $true }}
@@ -659,7 +422,7 @@ pub fn cleanup_stale_update_files() {
     let stem = exe
         .file_stem()
         .map(|s| s.to_string_lossy().to_lowercase())
-        .unwrap_or_else(|| "rustpin".into());
+        .unwrap_or_else(|| APP_IDENTITY.to_ascii_lowercase());
 
     std::thread::spawn(move || {
         let old_prefix = format!("{stem}.old");
@@ -708,7 +471,7 @@ fn build_agent(
         .max_redirects(max_redirects)
         .max_redirects_will_error(false)
         .http_status_as_error(false)
-        .user_agent(format!("RustPin/{CURRENT_VERSION}"))
+        .user_agent(format!("{APP_IDENTITY}/{CURRENT_VERSION}"))
         .tls_config(
             ureq::tls::TlsConfig::builder()
                 .provider(ureq::tls::TlsProvider::NativeTls)
