@@ -208,7 +208,7 @@ fn style_spec(style: TextStyle, scale: f32) -> (f32, FontWeight, bool) {
     match style {
         TextStyle::UiBodySemibold => (
             (FONT_SIZE_UI_BODY * s).round().max(11.0),
-            FontWeight::SEMI_BOLD,
+            FontWeight::MEDIUM,
             false,
         ),
         TextStyle::UiRegular => (
@@ -218,12 +218,12 @@ fn style_spec(style: TextStyle, scale: f32) -> (f32, FontWeight, bool) {
         ),
         TextStyle::UiSemibold => (
             (FONT_SIZE_UI_SEMIBOLD * s).round().max(10.0),
-            FontWeight::SEMI_BOLD,
+            FontWeight::MEDIUM,
             false,
         ),
         TextStyle::UiValue => (
             (FONT_SIZE_UI_VALUE * s).round().max(11.0),
-            FontWeight::SEMI_BOLD,
+            FontWeight::MEDIUM,
             false,
         ),
         TextStyle::UiCaption => (
@@ -233,7 +233,7 @@ fn style_spec(style: TextStyle, scale: f32) -> (f32, FontWeight, bool) {
         ),
         TextStyle::MonoSemibold => (
             (FONT_SIZE_MONO_SEMIBOLD * s).round().max(10.0),
-            FontWeight::SEMI_BOLD,
+            FontWeight::MEDIUM,
             true,
         ),
         TextStyle::MonoRegular => (
@@ -278,7 +278,7 @@ pub fn measure_multiline_text(
     }
     with_engine(|eng| {
         let weight = if semibold {
-            FontWeight::SEMI_BOLD
+            FontWeight::MEDIUM
         } else {
             FontWeight::NORMAL
         };

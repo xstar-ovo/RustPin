@@ -221,8 +221,8 @@ pub const PANEL_CANVAS_BG: Rgba = Rgba::new(0xF5, 0xF6, 0xF8, 0xFF);
 pub const CONTROL_BORDER: Rgba = Rgba::new(0xD8, 0xDE, 0xE8, 0xFF);
 
 pub const TEXT_PRIMARY: Rgba = Rgba::new(0xF5, 0xF7, 0xFA, 0xFF);
-pub const TEXT_SECONDARY: Rgba = Rgba::new(0x9A, 0xA3, 0xB2, 0xFF);
-pub const TEXT_HINT: Rgba = Rgba::new(0x78, 0x82, 0x94, 0xFF);
+pub const TEXT_SECONDARY: Rgba = Rgba::new(0xA6, 0xB0, 0xBF, 0xFF);
+pub const TEXT_HINT: Rgba = Rgba::new(0x97, 0xA3, 0xB5, 0xFF);
 pub const TEXT_MUTED: Rgba = Rgba::new(0x52, 0x5B, 0x6A, 0xFF);
 
 /// 全局字体族与基准字号（按显示器 DPI 缩放；优先 Microsoft YaHei UI 保证中英混排基线与字重统一）
@@ -232,7 +232,7 @@ pub const FONT_SIZE_UI_BODY: f32 = 14.0;
 pub const FONT_SIZE_UI_REGULAR: f32 = 13.0;
 pub const FONT_SIZE_UI_SEMIBOLD: f32 = 13.0;
 pub const FONT_SIZE_UI_VALUE: f32 = 15.0;
-pub const FONT_SIZE_UI_CAPTION: f32 = 11.5;
+pub const FONT_SIZE_UI_CAPTION: f32 = 12.0;
 pub const FONT_SIZE_MONO_SEMIBOLD: f32 = 13.0;
 pub const FONT_SIZE_MONO_REGULAR: f32 = 12.0;
 
