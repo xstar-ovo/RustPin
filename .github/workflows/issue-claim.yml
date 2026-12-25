@@ -255,12 +255,12 @@ jobs:
               .trimEnd() + claimBlock;
             await github.rest.issues.update({ owner, repo, issue_number, body: newBody });
 
-            const guideUrl = `https://github.com/${owner}/${repo}/blob/dev/CONTRIBUTING.md`;
+            const guideUrl = `https://github.com/${owner}/${repo}/blob/uat/CONTRIBUTING.md`;
             const nextSteps =
               `建议下一步：\n` +
-              `1. 同步最新 \`dev\` 分支，拉出工作分支（\`fix/*\` 或 \`feat/*\`）\n` +
+              `1. 同步最新 \`uat\` 分支，拉出工作分支（\`fix/*\` 或 \`feat/*\`）\n` +
               `2. 提交前本地运行 \`cargo fmt --all -- --check\`、\`cargo clippy --workspace --all-targets -- -D warnings\`、\`cargo test --workspace\`\n` +
-              `3. 向 **\`dev\`** 分支发起 PR，并在描述中关联 \`Fixes #${issue_number}\`\n` +
+              `3. 向 **\`uat\`** 分支发起 PR，并在描述中关联 \`Fixes #${issue_number}\`\n` +
               `4. 若暂无法继续，请评论 \`取消认领\` 释放给其他贡献者\n\n` +
               `贡献指南：${guideUrl}`;
 

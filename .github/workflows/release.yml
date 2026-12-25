@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "要构建发布的标签（如 v0.4.2 或 v0.4.2-dev.20261223.1）"
+        description: "要构建发布的标签（如 v0.5.0 或 v0.5.0-preview.1）"
         required: true
         type: string
 
@@ -20,7 +20,7 @@ env:
 
 jobs:
   # 参考 t8y2/dbx 的 Draft -> Build -> Publish 门禁机制：
-  # 1. 识别 dev/beta/rc 预发布通道与正式 release 通道；
+  # 1. 识别预发布通道（标签含 `-`）与正式 release 通道；
   # 2. 先创建/确认 Draft Release，全部阻塞平台构建上传完毕后才对外发布，避免半成品 Release。
   prepare:
     name: Prepare Draft Release

@@ -4,7 +4,7 @@ name: PR Check
 # 仅通过只读事件载荷校验目标分支、Conventional Commits 标题与描述完整性，不检出 PR 代码。
 on:
   pull_request:
-    branches: [ dev, main, "release/**" ]
+    branches: [ uat, dev ]
     types: [ opened, edited, synchronize, reopened, ready_for_review ]
 
 concurrency:
@@ -32,27 +32,20 @@ jobs:
             const rawBody = (pr.body || '').replace(/\r\n/g, '\n');
             const errors = [];
 
-            // 1. 双分支模型保护：仅允许同仓库 dev / release/* / hotfix/* 合入 main
-            if (baseRef === 'main') {
-              const allowedMainHead =
-                sameRepo &&
-                (headRef === 'dev' || /^release\/.+/.test(headRef) || /^hotfix\/.+/.test(headRef));
-              if (!allowedMainHead) {
-                errors.push(
-                  `目标分支错误：当前 PR 指向 \`main\`（源分支 \`${headRef}\`）。\n` +
-                  `  RustPin 采用 dev/main 双分支模型，日常开发与外部贡献 PR 请统一提向 \`dev\` 分支。\n` +
-                  `  请点击 PR 页面顶部右上角 Edit，将 base 分支修改为 \`dev\`（详见 CONTRIBUTING.md）。`
-                );
-              }
+            // 1. 分支模型保护：dev 仅用于同步上游，日常开发与外部贡献 PR 统一提向 uat
+            if (baseRef === 'dev') {
+              errors.push(
+                `目标分支错误：当前 PR 指向 \`dev\`（源分支 \`${headRef}\`）。\n` +
+                `  RustPin 的 \`dev\` 分支仅用于同步上游仓库，日常开发与外部贡献 PR 请统一提向 \`uat\` 分支。\n` +
+                `  请点击 PR 页面顶部右上角 Edit，将 base 分支修改为 \`uat\`（详见 CONTRIBUTING.md）。`
+              );
             }
 
             // 2. PR 标题 Conventional Commits 校验（与 rustpin-commit 规范一致）
             const isSyncPr =
               sameRepo &&
-              (
-                (baseRef === 'main' && (headRef === 'dev' || /^release\//.test(headRef))) ||
-                (baseRef === 'dev' && headRef === 'main')
-              );
+              baseRef === 'uat' &&
+              headRef === 'dev';
             const isDependabot = author === 'dependabot[bot]';
             const conventionalRe =
               /^(feat|fix|perf|refactor|style|docs|test|ci|build|chore)(\([a-z0-9._/-]+\))?!?: \S/;

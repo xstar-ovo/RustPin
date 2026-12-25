@@ -2,14 +2,14 @@ name: CI
 
 on:
   push:
-    branches: [ main, dev, "release/**" ]
+    branches: [ uat ]
   pull_request:
-    branches: [ dev, main, "release/**" ]
+    branches: [ uat ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  # main / release/** 不取消以保障合入门禁；dev 与 PR 连续推送时立即取消过期运行
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/heads/release/') }}
+  # uat 为默认集成分支，不取消其推送门禁；PR 连续推送时立即取消过期运行
+  cancel-in-progress: ${{ github.ref != 'refs/heads/uat' }}
 
 env:
   CARGO_TERM_COLOR: always
