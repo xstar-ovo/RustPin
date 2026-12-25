@@ -149,6 +149,10 @@ impl SystemService for WindowsPlatform {
         system::system_prefers_dark()
     }
 
+    fn apply_native_theme(&self, dark: Option<bool>) {
+        tray::apply_native_theme(dark);
+    }
+
     fn set_auto_start(&self, enabled: bool) -> std::io::Result<()> {
         system::set_auto_start(enabled)
     }

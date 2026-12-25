@@ -952,17 +952,19 @@ fn main() {
 }
 
 fn run_app() -> Result<(), PlatformError> {
-    // 1. 立即在进程主线程初始化 Slint 上下文与后端（启动即预热 winit 事件循环与定时器队列）。
+    // 1. 在创建任何原生窗口前应用主题，确保 uxtheme 进程级深浅色偏好尽早生效。
+    let config = AppConfig::load();
+    theme::apply_theme_mode(&config.theme_mode);
+
+    // 2. 立即在进程主线程初始化 Slint 上下文与后端（启动即预热 winit 事件循环与定时器队列）。
     settings_ui::init_on_main_thread()?;
 
-    // 2. 后台预热系统字体索引，确保首次按 F1 截图即刻响应（0ms 字体扫描等待）。
+    // 3. 后台预热系统字体索引，确保首次按 F1 截图即刻响应（0ms 字体扫描等待）。
     std::thread::spawn(text_engine::prewarm);
 
     let bridge = win32_bridge::PlatformBridgeWindow::create()?;
     let owner = bridge.handle();
 
-    let config = AppConfig::load();
-    theme::apply_theme_mode(&config.theme_mode);
     pin::apply_pin_preferences(
         &config.pin_card_style,
         &config.pin_double_click,
@@ -1082,9 +1084,10 @@ fn dispatch_controller_msg(msg: ControllerMsg) {
                     c.active_hotkeys(),
                     c.config.recent_colors.clone(),
                     c.visible_available_update(),
+                    crate::theme::is_dark(),
                 )
             });
-            if let Some((owner, capture_summary, active, colors, available_tag)) = snapshot {
+            if let Some((owner, capture_summary, active, colors, available_tag, dark)) = snapshot {
                 TrayIcon::show_context_menu(
                     owner,
                     &TrayMenuState {
@@ -1094,6 +1097,7 @@ fn dispatch_controller_msg(msg: ControllerMsg) {
                         pins_hidden: crate::pin::are_pins_hidden(),
                         recent_colors: &colors,
                         available_update: available_tag.as_deref(),
+                        dark,
                     },
                 );
             }

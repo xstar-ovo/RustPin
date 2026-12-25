@@ -55,6 +55,8 @@ pub struct TrayMenuState<'a> {
     pub pins_hidden: bool,
     pub recent_colors: &'a [String],
     pub available_update: Option<&'a str>,
+    /// 当前应用是否为深色主题，供原生菜单按主题着色。
+    pub dark: bool,
 }
 
 /// 单实例锁守卫 Trait（Drop 时自动释放）。
@@ -144,6 +146,8 @@ pub trait SystemService {
     fn default_app_data_dir(&self) -> PathBuf;
     fn default_pictures_dir(&self) -> Option<PathBuf>;
     fn system_prefers_dark(&self) -> bool;
+    /// 将应用主题同步到系统原生控件：`None` 跟随系统，`Some(true)` 深色，`Some(false)` 浅色。
+    fn apply_native_theme(&self, _dark: Option<bool>) {}
     fn set_auto_start(&self, enabled: bool) -> std::io::Result<()>;
     fn reveal_in_file_manager(&self, path: &Path) -> std::io::Result<()>;
     fn atomic_write_file(&self, path: &Path, data: &[u8]) -> std::io::Result<()>;

@@ -28,7 +28,7 @@ use windows::Win32::Foundation::HWND;
 
 use crate::config::{apply_auto_start, AppConfig, DataDirSwitchOutcome};
 use crate::controller_bus::{self, ControllerMsg};
-use crate::theme;
+use crate::theme::{self, ThemeMode};
 use crate::updater::{
     cached_available_update, check_latest_release, download_and_install,
     sync_cached_from_check_result, AvailableUpdate, DownloadProgress, UpdateCheckResult,
@@ -760,14 +760,6 @@ pub fn open_window(
     Ok(())
 }
 
-fn config_prefers_dark(cfg: &AppConfig) -> bool {
-    match cfg.theme_mode.as_str() {
-        "dark" => true,
-        "light" => false,
-        _ => theme::system_prefers_dark(),
-    }
-}
-
 #[cfg(any(target_os = "windows", test))]
 fn format_windows_env_info(major: u32, build: u32, arch: &str, version: &str) -> (String, String) {
     let (badge, full_os) = if major > 10 || (major == 10 && build >= 22000) {
@@ -910,7 +902,7 @@ fn sync_translation_provider_to_ui(win: &SettingsWindow, cfg: &AppConfig) {
 }
 
 fn apply_config_to_ui(win: &SettingsWindow, cfg: &AppConfig) {
-    let dark = config_prefers_dark(cfg);
+    let dark = ThemeMode::from_key(&cfg.theme_mode).prefers_dark();
     win.set_dark_mode(dark);
     win.set_app_version(format!("v{CURRENT_VERSION}").into());
     let (env_badge, _) = os_env_badge_and_copy_text();
@@ -918,10 +910,10 @@ fn apply_config_to_ui(win: &SettingsWindow, cfg: &AppConfig) {
     win.set_has_update_badge(cfg.auto_check_update && cached_available_update().is_some());
 
     // 系统
-    let theme_idx = match cfg.theme_mode.as_str() {
-        "light" => 1,
-        "dark" => 2,
-        _ => 0,
+    let theme_idx = match ThemeMode::from_key(&cfg.theme_mode) {
+        ThemeMode::Light => 1,
+        ThemeMode::Dark => 2,
+        ThemeMode::System => 0,
     };
     win.set_theme_mode_index(theme_idx);
     win.set_auto_start(cfg.auto_start);
@@ -1263,7 +1255,7 @@ fn ensure_settings_window(
                     }
                     .into();
                     if let Some(w) = win_weak.upgrade() {
-                        w.set_dark_mode(config_prefers_dark(&cfg));
+                        w.set_dark_mode(ThemeMode::from_key(&cfg.theme_mode).prefers_dark());
                     }
                 }
                 "save_name_format" => {
@@ -3317,7 +3309,7 @@ fn dispatch_settings_cmd(cmd: UiCmd) {
             | UiCmd::HideHudOverlay
             | UiCmd::HideStitchBar => {}
             UiCmd::RefreshTheme => {
-                let dark = config_prefers_dark(&st_timer.borrow());
+                let dark = ThemeMode::from_key(&st_timer.borrow().theme_mode).prefers_dark();
                 w.set_dark_mode(dark);
             }
             UiCmd::RefreshUpdateBadge => {

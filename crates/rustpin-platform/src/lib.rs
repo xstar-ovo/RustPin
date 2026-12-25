@@ -275,6 +275,11 @@ pub fn system_prefers_dark() -> bool {
 }
 
 #[inline]
+pub fn apply_native_theme(dark: Option<bool>) {
+    native().apply_native_theme(dark);
+}
+
+#[inline]
 pub fn set_auto_start(enabled: bool) -> std::io::Result<()> {
     native().set_auto_start(enabled)
 }

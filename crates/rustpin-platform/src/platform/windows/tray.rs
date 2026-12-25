@@ -1,13 +1,14 @@
 use std::mem::size_of;
 use std::ptr::null_mut;
+use std::sync::OnceLock;
 
-use windows::core::{w, HSTRING, PCWSTR};
+use windows::core::{s, w, HSTRING, PCSTR, PCWSTR};
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, POINT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     CreateBitmap, CreateDIBSection, DeleteObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
     DIB_RGB_COLORS, HDC,
 };
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress, LoadLibraryW};
 use windows::Win32::UI::Shell::{
     Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_NOSOUND, NIIF_USER, NIM_ADD,
     NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
@@ -119,6 +120,7 @@ impl TrayHandle for TrayIcon {
 
     fn show_context_menu(owner: WindowHandle, state: &TrayMenuState<'_>) {
         let hwnd = to_hwnd(owner);
+        apply_window_dark_mode(hwnd, state.dark);
         let capture_hotkey = state.capture_hotkey;
         let pin_hotkey = state.pin_hotkey;
         let toggle_pins_hotkey = state.toggle_pins_hotkey;
@@ -281,6 +283,130 @@ impl TrayHandle for TrayIcon {
     }
 }
 
+type FnAllowDarkModeForWindow = unsafe extern "system" fn(HWND, i32) -> i32;
+type FnSetPreferredAppMode = unsafe extern "system" fn(i32) -> i32;
+type FnFlushMenuThemes = unsafe extern "system" fn();
+
+const UXTHEME_ORDINAL_ALLOW_DARK_MODE_FOR_WINDOW: usize = 133;
+const UXTHEME_ORDINAL_SET_PREFERRED_APP_MODE: usize = 135;
+const UXTHEME_ORDINAL_FLUSH_MENU_THEMES: usize = 136;
+const PREFERRED_APP_MODE_DEFAULT: i32 = 0;
+const PREFERRED_APP_MODE_FORCE_DARK: i32 = 2;
+const PREFERRED_APP_MODE_FORCE_LIGHT: i32 = 3;
+
+struct DarkMenuApi {
+    allow_dark_mode_for_window: Option<FnAllowDarkModeForWindow>,
+    set_preferred_app_mode: FnSetPreferredAppMode,
+    flush_menu_themes: FnFlushMenuThemes,
+}
+
+/// 仅在 Windows 10 1903（Build 18362）及以上解析 uxtheme 序数导出，避免旧系统误调其他函数。
+fn supports_dark_menus(major: u32, build: u32) -> bool {
+    major > 10 || (major == 10 && build >= 18362)
+}
+
+fn windows_version() -> Option<(u32, u32)> {
+    #[repr(C)]
+    struct RtlOsVersionInfoW {
+        size: u32,
+        major: u32,
+        minor: u32,
+        build: u32,
+        platform_id: u32,
+        csd_version: [u16; 128],
+    }
+    type FnRtlGetVersion = unsafe extern "system" fn(*mut RtlOsVersionInfoW) -> i32;
+    // SAFETY: ntdll 为已加载系统模块；RtlGetVersion 导出地址非空且符合该签名；info 为尺寸已初始化、可写的兼容结构体。
+    unsafe {
+        let ntdll = GetModuleHandleW(w!("ntdll.dll")).ok()?;
+        let proc = GetProcAddress(ntdll, s!("RtlGetVersion"))?;
+        let rtl_get_version: FnRtlGetVersion = std::mem::transmute(proc);
+        let mut info = RtlOsVersionInfoW {
+            size: size_of::<RtlOsVersionInfoW>() as u32,
+            major: 0,
+            minor: 0,
+            build: 0,
+            platform_id: 0,
+            csd_version: [0; 128],
+        };
+        (rtl_get_version(&mut info) == 0).then_some((info.major, info.build))
+    }
+}
+
+fn dark_menu_api() -> Option<&'static DarkMenuApi> {
+    static API: OnceLock<Option<DarkMenuApi>> = OnceLock::new();
+    API.get_or_init(|| {
+        let (major, build) = windows_version()?;
+        if !supports_dark_menus(major, build) {
+            return None;
+        }
+        // 进程生命周期内复用 uxtheme 模块与函数指针，避免重复加载/解析。
+        let uxtheme = unsafe {
+            // SAFETY: uxtheme.dll 为 Windows 系统模块；句柄有意不卸载，供进程生命周期内复用。
+            LoadLibraryW(w!("uxtheme.dll"))
+        }
+        .ok()?;
+        // SAFETY: supports_dark_menus 已保证 Windows >= 10 1903（Build 18362），该版本起序数
+        // 133/135/136 分别对应上述导出；仅在 GetProcAddress 返回非空地址后 transmute，
+        // 函数签名与 extern "system" ABI 兼容（AllowDarkModeForWindow 的 bool 参数按 32 位寄存器传值，返回值忽略）。
+        let (allow, set_mode, flush) = unsafe {
+            let allow = GetProcAddress(
+                uxtheme,
+                PCSTR(UXTHEME_ORDINAL_ALLOW_DARK_MODE_FOR_WINDOW as *const u8),
+            )
+            .map(|p| std::mem::transmute::<_, FnAllowDarkModeForWindow>(p));
+            let set_mode = GetProcAddress(
+                uxtheme,
+                PCSTR(UXTHEME_ORDINAL_SET_PREFERRED_APP_MODE as *const u8),
+            )
+            .map(|p| std::mem::transmute::<_, FnSetPreferredAppMode>(p))?;
+            let flush = GetProcAddress(
+                uxtheme,
+                PCSTR(UXTHEME_ORDINAL_FLUSH_MENU_THEMES as *const u8),
+            )
+            .map(|p| std::mem::transmute::<_, FnFlushMenuThemes>(p))?;
+            (allow, set_mode, flush)
+        };
+        Some(DarkMenuApi {
+            allow_dark_mode_for_window: allow,
+            set_preferred_app_mode: set_mode,
+            flush_menu_themes: flush,
+        })
+    })
+    .as_ref()
+}
+
+/// 标记托盘窗口允许深色原生控件。
+fn apply_window_dark_mode(hwnd: HWND, dark: bool) {
+    let Some(api) = dark_menu_api() else {
+        return;
+    };
+    let Some(allow) = api.allow_dark_mode_for_window else {
+        return;
+    };
+    // SAFETY: hwnd 为当前托盘窗口的有效句柄；allow 来自已通过版本门控的 uxtheme 导出。
+    unsafe {
+        let _ = allow(hwnd, i32::from(dark));
+    }
+}
+
+/// 将应用主题同步到 uxtheme 进程级偏好：`None` 跟随系统，`Some(true)` 深色，`Some(false)` 浅色。
+pub(super) fn apply_native_theme(dark: Option<bool>) {
+    let Some(api) = dark_menu_api() else {
+        return;
+    };
+    let mode = match dark {
+        None => PREFERRED_APP_MODE_DEFAULT,
+        Some(true) => PREFERRED_APP_MODE_FORCE_DARK,
+        Some(false) => PREFERRED_APP_MODE_FORCE_LIGHT,
+    };
+    // SAFETY: 函数指针已通过版本门控与空值检查；mode 为 uxtheme 定义的枚举值，调用签名匹配 extern "system"。
+    unsafe {
+        let _ = (api.set_preferred_app_mode)(mode);
+        (api.flush_menu_themes)();
+    }
+}
+
 impl Drop for TrayIcon {
     fn drop(&mut self) {
         let nid = NOTIFYICONDATAW {
@@ -398,5 +524,18 @@ fn render_tray_emblem(bgra: &mut [u8], size: usize) {
             bgra[idx + 2] = r;
             bgra[idx + 3] = alpha;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::supports_dark_menus;
+
+    #[test]
+    fn dark_menus_require_windows_10_1903() {
+        assert!(!supports_dark_menus(10, 17763));
+        assert!(supports_dark_menus(10, 18362));
+        assert!(supports_dark_menus(10, 22000));
+        assert!(supports_dark_menus(11, 0));
     }
 }

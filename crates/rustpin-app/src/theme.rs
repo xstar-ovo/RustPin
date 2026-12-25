@@ -5,18 +5,27 @@ use rustpin_core::Rgba;
 /// 界面主题模式：`light` 浅色、`dark` 深色、`system` 跟随系统。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ThemeMode {
-    #[default]
     Light,
     Dark,
+    #[default]
     System,
 }
 
 impl ThemeMode {
+    /// 解析配置中的主题模式；未知值回退为跟随系统（与配置默认值一致）。
     pub fn from_key(key: &str) -> Self {
         match key.trim().to_ascii_lowercase().as_str() {
+            "light" => Self::Light,
             "dark" => Self::Dark,
-            "system" => Self::System,
-            _ => Self::Light,
+            _ => Self::System,
+        }
+    }
+
+    pub fn prefers_dark(self) -> bool {
+        match self {
+            Self::Light => false,
+            Self::Dark => true,
+            Self::System => system_prefers_dark(),
         }
     }
 }
@@ -157,14 +166,22 @@ pub fn is_dark() -> bool {
     ACTIVE_DARK.load(Ordering::Relaxed)
 }
 
-/// 应用配置的主题模式（支持 `light` / `dark` / `system`），返回深浅色状态是否发生变化。
+/// 应用配置的主题模式（支持 `light` / `dark` / `system`），同步原生控件并返回深浅色状态是否发生变化。
 pub fn apply_theme_mode(mode_key: &str) -> bool {
-    let dark = match ThemeMode::from_key(mode_key) {
-        ThemeMode::Light => false,
-        ThemeMode::Dark => true,
-        ThemeMode::System => system_prefers_dark(),
-    };
-    ACTIVE_DARK.swap(dark, Ordering::Relaxed) != dark
+    let mode = ThemeMode::from_key(mode_key);
+    let dark = mode.prefers_dark();
+    let changed = ACTIVE_DARK.swap(dark, Ordering::Relaxed) != dark;
+    rustpin_platform::apply_native_theme(native_theme_preference(mode));
+    changed
+}
+
+/// `None` 交给系统跟随系统主题；显式模式则强制对应深浅色。
+fn native_theme_preference(mode: ThemeMode) -> Option<bool> {
+    match mode {
+        ThemeMode::Light => Some(false),
+        ThemeMode::Dark => Some(true),
+        ThemeMode::System => None,
+    }
 }
 
 /// 读取当前操作系统默认深浅色偏好（由 `rustpin-platform` 按目标平台实现）。
@@ -172,7 +189,7 @@ pub fn system_prefers_dark() -> bool {
     rustpin_platform::system_prefers_dark()
 }
 
-/// 全局统一主题色板。按钮与边框的默认值会由设置中心配置覆盖。
+/// 全局统一主题色板常量。
 pub const ACCENT: Rgba = Rgba::new(0x25, 0x89, 0xFF, 0xFF);
 pub const ACCENT_SOFT: Rgba = Rgba::new(0x25, 0x89, 0xFF, 0x66);
 pub const CONTRAST_OUTLINE: Rgba = Rgba::new(0x00, 0x00, 0x00, 0x8C);
@@ -323,5 +340,26 @@ impl ToolbarTheme {
         let win_w = content_w + (TOOLBAR_SHADOW_PAD_X * 2.0 * s).round() as i32;
         let win_h = self.bar_h + (TOOLBAR_SHADOW_PAD_Y * 2.0 * s).round() as i32;
         (win_w, win_h)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn theme_mode_from_key_matches_config_defaults() {
+        assert_eq!(ThemeMode::from_key("dark"), ThemeMode::Dark);
+        assert_eq!(ThemeMode::from_key(" LIGHT "), ThemeMode::Light);
+        assert_eq!(ThemeMode::from_key("system"), ThemeMode::System);
+        assert_eq!(ThemeMode::from_key("unknown"), ThemeMode::System);
+        assert_eq!(ThemeMode::default(), ThemeMode::System);
+    }
+
+    #[test]
+    fn native_theme_preference_preserves_system_mode() {
+        assert_eq!(native_theme_preference(ThemeMode::System), None);
+        assert_eq!(native_theme_preference(ThemeMode::Dark), Some(true));
+        assert_eq!(native_theme_preference(ThemeMode::Light), Some(false));
     }
 }
