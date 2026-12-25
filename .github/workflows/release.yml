@@ -86,7 +86,7 @@ jobs:
               cat > "$NOTES_PATH" <<EOF
           ## RustPin ${TAG}（预发布预览版）
 
-          > ⚠️ 此版本为预发布（\`prerelease\`）构建，仅用于测试与提前体验，**不会**推送给正式版用户的自动更新。
+          > **注意**：此版本为预发布（\`prerelease\`）构建，仅用于测试与提前体验，**不会**推送给正式版用户的自动更新。
 
           - **构建时间**：${BUILT_AT}
           - **对应提交**：\`${SHORT_SHA}\` ${SUBJECT}
@@ -232,7 +232,7 @@ jobs:
           cargo test -p rustpin-core -p rustpin-platform -p rustpin-stitch -p rustpin-ocr -p rustpin-app
 
   publish:
-    name: Publish & Sync Release (${{ needs.prepare.outputs.channel }})
+    name: Publish Release (${{ needs.prepare.outputs.channel }})
     needs: [prepare, build-windows]
     runs-on: ubuntu-latest
     steps:
@@ -257,59 +257,3 @@ jobs:
               --prerelease=false \
               --latest
           fi
-
-  sync-cnb:
-    name: Sync Tag & Release to CNB
-    needs: [prepare, publish]
-    # CNB 仅同步正式发布版本，避免 dev/预发布包推送给正式版用户
-    if: needs.prepare.outputs.is_prerelease != 'true'
-    runs-on: windows-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.release_tag || github.ref }}
-          fetch-depth: 0
-
-      - name: Download release notes & binary
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ needs.prepare.outputs.artifact_name }}
-          path: dist
-
-      - name: Download release notes
-        uses: actions/download-artifact@v4
-        with:
-          name: release-notes
-          path: dist
-
-      - name: Sync Git tag to CNB
-        shell: pwsh
-        env:
-          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
-        run: |
-          $token = if ($env:CNB_TOKEN) { $env:CNB_TOKEN.Trim() } else { "" }
-          if ([string]::IsNullOrWhiteSpace($token)) {
-            Write-Host "CNB_TOKEN 未配置，跳过 CNB 标签同步。" -ForegroundColor Yellow
-            exit 0
-          }
-          $tag = "${{ needs.prepare.outputs.tag }}"
-          $auth = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes("cnb:$token"))
-          $cnbUrl = "https://cnb.cool/rustpin.cnb/RustPin.git"
-          Write-Host "同步 Tag $tag 至 CNB..." -ForegroundColor Cyan
-          git -c "http.extraHeader=Authorization: Basic $auth" push --force $cnbUrl "refs/tags/${tag}:refs/tags/${tag}"
-
-      - name: Publish CNB Release
-        shell: pwsh
-        env:
-          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
-        run: |
-          $argsList = @{
-            Tag       = "${{ needs.prepare.outputs.tag }}"
-            AssetPath = "dist/${{ needs.prepare.outputs.exe_name }}"
-            BodyPath  = "dist/RELEASE_NOTES.md"
-          }
-          if ("${{ needs.prepare.outputs.is_prerelease }}" -eq "true") {
-            $argsList.Prerelease = $true
-          }
-          ./scripts/publish_cnb_release.ps1 @argsList

@@ -51,22 +51,6 @@ jobs:
           path: target/release/rustpin.exe
           retention-days: 7
 
-      - name: Sync main branch to CNB
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        shell: pwsh
-        env:
-          CNB_TOKEN: ${{ secrets.CNB_TOKEN }}
-        run: |
-          $token = if ($env:CNB_TOKEN) { $env:CNB_TOKEN.Trim() } else { "" }
-          if ([string]::IsNullOrWhiteSpace($token)) {
-            Write-Host "CNB_TOKEN 未配置，跳过 CNB 仓库同步。" -ForegroundColor Yellow
-            exit 0
-          }
-          $auth = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes("cnb:$token"))
-          $cnbUrl = "https://cnb.cool/rustpin.cnb/RustPin.git"
-          Write-Host "同步 main 分支至 CNB..." -ForegroundColor Cyan
-          git -c "http.extraHeader=Authorization: Basic $auth" push --force $cnbUrl "HEAD:refs/heads/main"
-
   macos-check:
     name: macOS Check & Test
     runs-on: macos-latest
