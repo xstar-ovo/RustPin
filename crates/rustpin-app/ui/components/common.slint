@@ -7,7 +7,7 @@ export component Tag inherits Rectangle {
     in property <string> text;
     in property <color> bg: Palette.bg-tag;
     in property <color> fg: Palette.text-secondary;
-    in property <length> font-px: 11px;
+    in property <length> font-px: 12px;
     in property <length> pad-x: 10px;
     in property <length> pad-y: 3px;
     in property <bool> interactive: false;
@@ -384,7 +384,7 @@ export component NavItem inherits Rectangle {
         Text {
             text: root.label;
             font-size: 13px;
-            font-weight: active ? 700 : 400;
+            font-weight: active ? 500 : 400;
             color: active ? Palette.text-accent : Palette.text-primary;
             horizontal-alignment: left;
             vertical-alignment: center;

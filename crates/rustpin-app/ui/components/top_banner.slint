@@ -8,7 +8,7 @@ import { Palette } from "../theme.slint";
 export component TopBanner inherits Window {
     title: "RustPin.TopBanner";
     default-font-family: "Microsoft YaHei UI";
-    default-font-size: 12.5px;
+    default-font-size: 13px;
     no-frame: true;
     always-on-top: true;
     background: transparent;
@@ -95,7 +95,7 @@ export component TopBanner inherits Window {
 
             Text {
                 text: root.text;
-                font-size: 12.5px;
+                font-size: 13px;
                 font-weight: 500;
                 color: root.is-error ? (Palette.dark ? #fca5a5 : #b91c1c) : Palette.text-primary;
                 vertical-alignment: center;
@@ -127,7 +127,7 @@ export component TopBanner inherits Window {
 
             Text {
                 text: root.text != "" ? root.text : "已复制到剪贴板";
-                font-size: 12.5px;
+                font-size: 13px;
                 font-weight: 500;
                 color: Palette.text-primary;
                 vertical-alignment: center;
@@ -148,7 +148,7 @@ export component TopBanner inherits Window {
 
                 Text {
                     text: root.text != "" ? root.text : "延迟截图";
-                    font-size: 12.5px;
+                    font-size: 13px;
                     font-weight: 500;
                     color: Palette.text-primary;
                     vertical-alignment: center;
@@ -163,8 +163,8 @@ export component TopBanner inherits Window {
 
                     Text {
                         text: root.countdown-text;
-                        font-size: 11.5px;
-                        font-weight: 600;
+                        font-size: 12px;
+                        font-weight: 500;
                         color: Palette.text-accent;
                         horizontal-alignment: center;
                         vertical-alignment: center;

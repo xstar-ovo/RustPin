@@ -26,7 +26,7 @@ component BarChipBtn inherits Rectangle {
         lbl := Text {
             text: root.label;
             font-size: 12px;
-            font-weight: 600;
+            font-weight: 500;
             color: !root.enabled-btn
                 ? Palette.text-muted.with-alpha(0.55)
                 : root.active ? Palette.text-accent : Palette.text-primary;
@@ -260,7 +260,7 @@ export component RecordBarWindow inherits Window {
                     timer-lbl := Text {
                         text: root.timer-text;
                         font-size: 12px;
-                        font-weight: 700;
+                        font-weight: 500;
                         color: root.phase == 2 ? Palette.danger : Palette.accent;
                         horizontal-alignment: center;
                         vertical-alignment: center;
@@ -349,8 +349,8 @@ export component RecordPopupWindow inherits Window {
 
                 Text {
                     text: root.popup-title;
-                    font-size: 11px;
-                    font-weight: 700;
+                    font-size: 12px;
+                    font-weight: 500;
                     color: Palette.text-muted;
                     horizontal-alignment: left;
                 }
@@ -371,7 +371,7 @@ export component RecordPopupWindow inherits Window {
                             text: item;
                             font-size: 12px;
                             color: idx == root.selected-index ? Palette.text-accent : Palette.text-primary;
-                            font-weight: idx == root.selected-index ? 700 : 400;
+                            font-weight: idx == root.selected-index ? 500 : 400;
                             vertical-alignment: center;
                             horizontal-stretch: 1;
                         }
