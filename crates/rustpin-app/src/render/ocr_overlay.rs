@@ -1,5 +1,4 @@
-//! 截图蒙层内原图 OCR / 翻译叠加层渲染：扫描加载动画、原图文字块框选高亮、
-//! 译文覆盖卡片与迷你切换操作条 `[ 原文 | 译文 | 复制 | × ]`。
+//! 截图蒙层内原图 OCR 叠加层渲染：扫描加载动画、原图文字块框选高亮与迷你操作条 `[ 复制 | × ]`。
 
 use rustpin_core::{PhysicalRect, Rgba};
 
@@ -28,19 +27,6 @@ pub(super) fn collect_ocr_overlay_bounds(
             ocr.selection.height,
         );
         push_clamped(out, shadow_bounds(local_sel, 8), mon_local);
-    }
-    if ocr.mode == OcrOverlayMode::Translated {
-        for (rc, _) in ocr.trans_boxes() {
-            if rc.intersect(&mb).is_some() {
-                let lr = PhysicalRect::new(
-                    rc.x - mb.x - 2,
-                    rc.y - mb.y - 2,
-                    rc.width + 4,
-                    rc.height + 4,
-                );
-                push_clamped(out, lr, mon_local);
-            }
-        }
     }
     if let Some(layout) = ocr.chip_bar_layout(mb, scale) {
         let lr = PhysicalRect::new(
@@ -71,7 +57,7 @@ pub(super) fn draw_ocr_overlay(
 
     match ocr.mode {
         OcrOverlayMode::Hidden => return,
-        OcrOverlayMode::LoadingOcr | OcrOverlayMode::LoadingTranslate => {
+        OcrOverlayMode::LoadingOcr => {
             if ocr.selection.intersect(&mb).is_none() {
                 return;
             }
@@ -89,7 +75,7 @@ pub(super) fn draw_ocr_overlay(
                 local_sel.height as i32,
                 Rgba::new(0x0F, 0x17, 0x2A, 0x26),
             );
-            // 连续循环滚动扫描光带（仅用光带表达识别/翻译中，不额外显示遮挡文字的提示胶囊）
+            // 连续循环滚动扫描光带（仅用光带表达识别中，不额外显示遮挡文字的提示胶囊）
             let sel_h = local_sel.height.max(1) as i32;
             let trail_h = (56.0 * scale).round().max(18.0) as i32;
             let head = (ocr.anim_phase * sel_h as f32).round() as i32;
@@ -145,48 +131,6 @@ pub(super) fn draw_ocr_overlay(
                 }
             }
         }
-        OcrOverlayMode::Translated => {
-            let boxes = ocr.trans_boxes();
-            let multi = boxes.len() > 1;
-            for (i, (rc, trans)) in boxes.iter().enumerate() {
-                if rc.intersect(&mb).is_none() {
-                    continue;
-                }
-                let lr = PhysicalRect::new(rc.x - mb.x, rc.y - mb.y, rc.width, rc.height);
-                let is_sel = ocr.selected_trans.get(i).copied().unwrap_or(false);
-                let is_hov = ocr.hovered_trans == Some(i);
-                let fill = if is_sel {
-                    Rgba {
-                        a: 0xEE,
-                        r: (pal.surface.r as u16 * 3 / 4 + ACCENT.r as u16 / 4) as u8,
-                        g: (pal.surface.g as u16 * 3 / 4 + ACCENT.g as u16 / 4) as u8,
-                        b: (pal.surface.b as u16 * 3 / 4 + ACCENT.b as u16 / 4) as u8,
-                    }
-                } else {
-                    Rgba {
-                        a: 0xF2,
-                        ..pal.surface
-                    }
-                };
-                let border = if is_sel || is_hov { ACCENT } else { pal.border };
-                surface.fill_rounded_rect(lr, 4.0 * scale, fill);
-                surface.stroke_rounded_rect(lr, 4.0 * scale, 1.0, border);
-                texts.push(TextRun {
-                    x: lr.x + (5.0 * scale).round() as i32,
-                    y: lr.y,
-                    width: (lr.width as i32 - (10.0 * scale).round() as i32).max(18),
-                    height: lr.height as i32,
-                    text: trans.clone(),
-                    style: TextStyle::UiSemibold,
-                    align: if !multi && trans.contains('\n') {
-                        TextAlign::Left
-                    } else {
-                        TextAlign::LeftEllipsis
-                    },
-                    color: pal.text,
-                });
-            }
-        }
     }
 
     // 拖拽框选橡皮筋
@@ -203,7 +147,7 @@ pub(super) fn draw_ocr_overlay(
         }
     }
 
-    // 迷你操作条：[ 原文 | 译文 | 复制 | × ]
+    // 迷你操作条：[ 复制 | × ]
     if let Some(layout) = ocr.chip_bar_layout(mb, scale) {
         let bar_l = PhysicalRect::new(
             layout.bar_rect.x - mb.x,
@@ -218,20 +162,11 @@ pub(super) fn draw_ocr_overlay(
 
         for (act, label, gr) in layout.buttons {
             let lr = PhysicalRect::new(gr.x - mb.x, gr.y - mb.y, gr.width, gr.height);
-            let active = matches!(
-                (act, ocr.mode),
-                (OcrChipAction::Source, OcrOverlayMode::Source)
-                    | (OcrChipAction::Translate, OcrOverlayMode::Translated)
-            );
             let hovered = ocr.hovered_chip == Some(act);
-            if active {
-                surface.fill_rounded_rect(lr, 6.0 * scale, pal.active);
-            } else if hovered {
+            if hovered {
                 surface.fill_rounded_rect(lr, 6.0 * scale, pal.hover);
             }
-            let fg = if active {
-                ACCENT
-            } else if act == OcrChipAction::Close && hovered {
+            let fg = if act == OcrChipAction::Close && hovered {
                 crate::theme::DANGER
             } else {
                 pal.text
@@ -242,11 +177,7 @@ pub(super) fn draw_ocr_overlay(
                 width: lr.width as i32,
                 height: lr.height as i32,
                 text: label.into(),
-                style: if active {
-                    TextStyle::UiSemibold
-                } else {
-                    TextStyle::UiCaption
-                },
+                style: TextStyle::UiCaption,
                 align: TextAlign::Center,
                 color: fg,
             });

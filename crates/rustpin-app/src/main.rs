@@ -13,6 +13,7 @@ mod icons;
 mod image_editor;
 mod logging;
 mod memory;
+mod ocr_ui;
 mod overlay;
 mod pin;
 mod record_result;
@@ -27,7 +28,6 @@ mod text;
 mod text_engine;
 mod theme;
 mod toast;
-mod translate_ui;
 mod update_schedule;
 mod updater;
 
@@ -311,7 +311,7 @@ impl AppController {
         self.config = next;
         if theme_changed {
             history_ui::refresh_theme_if_open();
-            translate_ui::refresh_theme_if_open();
+            ocr_ui::refresh_theme_if_open();
             settings_ui::refresh_theme_if_open();
         }
         if !self.config.auto_check_update {
@@ -455,7 +455,6 @@ impl AppController {
                 annotation_prefs: self.config.annotation.clone(),
                 pin_viewport: None,
                 ocr_config: self.config.to_ocr_config(),
-                translate_config: self.config.to_translation_config(),
             },
         ) {
             Ok(overlay) => {
@@ -528,7 +527,6 @@ impl AppController {
                 annotation_prefs: self.config.annotation.clone(),
                 pin_viewport,
                 ocr_config: self.config.to_ocr_config(),
-                translate_config: self.config.to_translation_config(),
             },
         ) {
             Ok(overlay) => {
@@ -712,23 +710,6 @@ fn handle_capture_outcome(
                     .map_err(|e| e.to_string());
                 controller_bus::send(ControllerMsg::CopyTextDone(result));
             });
-        }
-        CaptureOutcome::TranslateImage(rect) => {
-            if editing_pin.is_none() {
-                with_controller_mut(|c| c.remember_selection(rect));
-            }
-            let Some(cropped) = capture_image(snapshot, rect) else {
-                return;
-            };
-            let Some((ocr_cfg, trans_cfg)) =
-                with_controller(|c| (c.config.to_ocr_config(), c.config.to_translation_config()))
-            else {
-                return;
-            };
-            match translate_ui::spawn_translate_window(cropped, ocr_cfg, trans_cfg) {
-                Ok(()) => info!("opened screenshot translation window"),
-                Err(err) => error!("failed to open translation window: {err}"),
-            }
         }
         CaptureOutcome::LongScreenshot(rect) => {
             with_controller_mut(|c| c.remember_selection(rect));
@@ -1122,7 +1103,7 @@ fn dispatch_controller_msg(msg: ControllerMsg) {
             if let Some(mode) = with_controller(|c| c.config.theme_mode.clone()) {
                 if theme::apply_theme_mode(&mode) {
                     history_ui::refresh_theme_if_open();
-                    translate_ui::refresh_theme_if_open();
+                    ocr_ui::refresh_theme_if_open();
                     settings_ui::refresh_theme_if_open();
                 }
             }

@@ -15,13 +15,13 @@ pub fn is_fully_idle(has_active_overlay: bool) -> bool {
         && crate::pin::active_pin_count() == 0
         && !crate::settings_ui::is_open()
         && !crate::history_ui::is_open()
-        && crate::translate_ui::active_count() == 0
+        && crate::ocr_ui::active_count() == 0
         && crate::image_editor::active_count() == 0
         && !crate::stitch_ui::is_active()
         && !crate::record_ui::is_active()
 }
 
-/// 瞬态窗口（设置、历史、贴图、翻译、长截图、录屏等）关闭后触发内存回收。
+/// 瞬态窗口（设置、历史、贴图、长截图、录屏等）关闭后触发内存回收。
 pub fn reclaim_after_transient_close() {
     reclaim_with_overlay_state(false);
 }

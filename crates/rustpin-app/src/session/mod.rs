@@ -206,7 +206,7 @@ pub enum ToolbarAction {
     LongScreenshot,
     RecordScreen,
     CopyText,
-    Translate,
+    Ocr,
     QrCode,
     QrCopy,
     QrOpenUrl,
@@ -231,7 +231,7 @@ impl ToolbarAction {
         Self::LongScreenshot,
         Self::RecordScreen,
         Self::CopyText,
-        Self::Translate,
+        Self::Ocr,
         Self::Pin,
         Self::Save,
         Self::Cancel,
@@ -256,7 +256,7 @@ impl ToolbarAction {
             Self::LongScreenshot => ("长截图", &["L"]),
             Self::RecordScreen => ("录屏", &["G"]),
             Self::CopyText => ("复制识别文字", &["Ctrl", "C"]),
-            Self::Translate => ("翻译 / 贴字", &["T"]),
+            Self::Ocr => ("识别文字", &["T"]),
             Self::QrCode => ("识别到二维码", &[]),
             Self::QrCopy | Self::QrOpenUrl | Self::QrPrev | Self::QrNext => ("", &[]),
             Self::Pin => ("贴图", &["F2"]),
@@ -409,7 +409,6 @@ pub enum CaptureOutcome {
     SaveImage(PhysicalRect),
     PinImage(PhysicalRect),
     CopyText(PhysicalRect),
-    TranslateImage(PhysicalRect),
     LongScreenshot(PhysicalRect),
     RecordScreen(PhysicalRect),
     CopyColor(String),
@@ -2111,11 +2110,6 @@ impl CaptureSession {
     pub fn confirm_copy_text(&self) -> Option<CaptureOutcome> {
         let rect = self.target_rect_or_desktop();
         (!rect.is_empty()).then_some(CaptureOutcome::CopyText(rect))
-    }
-
-    pub fn confirm_translate(&self) -> Option<CaptureOutcome> {
-        let rect = self.target_rect_or_desktop();
-        (!rect.is_empty()).then_some(CaptureOutcome::TranslateImage(rect))
     }
 
     pub fn confirm_long_screenshot(&self) -> Option<CaptureOutcome> {

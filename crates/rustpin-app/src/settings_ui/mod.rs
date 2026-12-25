@@ -152,24 +152,23 @@ pub fn refresh_history_theme_if_open() {
     slint_bridge::refresh_history_theme_if_open();
 }
 
-/// 打开 Slint 文字识别与翻译窗口请求。
-pub(crate) struct TranslateOpenRequest {
+/// 打开 Slint 文字识别窗口请求。
+pub(crate) struct OcrOpenRequest {
     pub id: u64,
     pub frame: rustpin_core::CapturedFrame,
     pub ocr_config: rustpin_ocr::OcrConfig,
-    pub translate_config: rustpin_ocr::TranslationConfig,
 }
 
-pub(crate) fn open_translate_window(req: TranslateOpenRequest) -> Result<(), PlatformError> {
-    slint_bridge::open_translate_window(req)
+pub(crate) fn open_ocr_window(req: OcrOpenRequest) -> Result<(), PlatformError> {
+    slint_bridge::open_ocr_window(req)
 }
 
-pub fn refresh_translate_theme_if_open() {
-    slint_bridge::refresh_translate_theme_if_open();
+pub fn refresh_ocr_theme_if_open() {
+    slint_bridge::refresh_ocr_theme_if_open();
 }
 
-pub fn translate_active_count() -> usize {
-    slint_bridge::translate_active_count()
+pub fn ocr_active_count() -> usize {
+    slint_bridge::ocr_active_count()
 }
 
 pub fn show_record_result(result: crate::record_result::RecordResult) {

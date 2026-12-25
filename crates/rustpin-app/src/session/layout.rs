@@ -130,7 +130,7 @@ impl CaptureSession {
                 cx += chevron_w;
             }
             cx += m.gap;
-            if raw_action == ToolbarAction::Translate && has_qr {
+            if raw_action == ToolbarAction::Ocr && has_qr {
                 qr_button = Some(PhysicalRect::new(
                     cx,
                     by,
@@ -1204,9 +1204,9 @@ impl CaptureSession {
                 self.toolbar_menu = ToolbarMenu::None;
                 self.confirm_copy_text()
             }
-            ToolbarAction::Translate => {
+            ToolbarAction::Ocr => {
                 self.toolbar_menu = ToolbarMenu::None;
-                self.confirm_translate()
+                None
             }
             ToolbarAction::Pin => {
                 self.toolbar_menu = ToolbarMenu::None;

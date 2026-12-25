@@ -152,7 +152,7 @@ fix: fix bug / chore: 更新代码（摘要空泛无信息量）
 - `crates/rustpin-core`：纯几何、物理像素、色彩/HDR 色调映射与图像编解码；**禁止引入任何 Win32 依赖**。
 - `crates/rustpin-platform`：Windows HAL（DPI、多屏、热键、托盘、剪贴板、单实例、内存修剪）。
 - `crates/rustpin-capture`：DXGI / GDI 抓屏与 DWM / UIA 智能吸附。
-- `crates/rustpin-ocr`：多引擎 OCR（本地 MMMojo / Windows 原生 / PP-OCR / AI 三协议）与翻译。
+- `crates/rustpin-ocr`：多引擎 OCR（本地 MMMojo / Windows 原生 / PP-OCR / AI 三协议）。
 - `crates/rustpin-stitch`：双向滚动长截图拼接算法。
 - `crates/rustpin-recorder`：原生 Media Foundation MP4 与零依赖 GIF89a 编码。
 - `crates/rustpin-app`：主事件循环、UI 渲染、标注画布、配置持久化与在线更新。

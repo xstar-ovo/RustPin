@@ -357,8 +357,7 @@ pub(crate) fn save_pin(state: &PinState) {
 pub(crate) fn ocr_pin(state: &PinState) {
     let app_cfg = crate::config::AppConfig::load();
     let ocr_cfg = app_cfg.to_ocr_config();
-    let trans_cfg = app_cfg.to_translation_config();
-    match crate::translate_ui::spawn_translate_window(state.frame.clone(), ocr_cfg, trans_cfg) {
+    match crate::ocr_ui::spawn_ocr_window(state.frame.clone(), ocr_cfg) {
         Ok(()) => info!("opened OCR window from pinned image"),
         Err(err) => error!("failed to open OCR window for pin: {err}"),
     }

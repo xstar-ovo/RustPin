@@ -33,8 +33,6 @@ static NEXT_OVERLAY_ID: AtomicU64 = AtomicU64::new(1);
 type PendingElements = Arc<Mutex<Option<Vec<Vec<PhysicalRect>>>>>;
 type PendingQrResult = Arc<Mutex<Option<(u64, Vec<rustpin_ocr::QrDetection>)>>>;
 type PendingOcrResult = Arc<Mutex<Option<(u64, Result<rustpin_ocr::OcrResult, String>)>>>;
-type PendingTransResult =
-    Arc<Mutex<Option<(u64, Result<crate::translate_ui::TranslationOutput, String>)>>>;
 
 /// 与 `ui/overlay_window.slint` `cursor-kind` 一一对应的跨平台光标枚举。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -303,7 +301,6 @@ pub(crate) struct OverlayShared {
     pub id: u64,
     core: Option<OverlayCore>,
     ocr_config: rustpin_ocr::OcrConfig,
-    translate_config: rustpin_ocr::TranslationConfig,
     render_epoch: u64,
     outcome: Option<CaptureOutcome>,
     notified_done: bool,
@@ -313,7 +310,6 @@ pub(crate) struct OverlayShared {
     pending_qr: PendingQrResult,
     ocr_epoch: u64,
     pending_ocr: PendingOcrResult,
-    pending_trans: PendingTransResult,
     pub initial_focus_monitor: usize,
     open_url_request: Option<String>,
     start_refresh_request: bool,
@@ -473,7 +469,7 @@ impl OverlayShared {
         true
     }
 
-    /// 同步所有异步后台任务回传的数据（UIA 元素树、二维码、内联 OCR 与翻译结果）。
+    /// 同步所有异步后台任务回传的数据（UIA 元素树、二维码与内联 OCR 结果）。
     pub fn drain_async_results(&mut self) -> bool {
         let mut changed = false;
         let elements = self.pending_elements.lock().ok().and_then(|mut g| g.take());
@@ -512,29 +508,6 @@ impl OverlayShared {
                             s.ocr_overlay.reset();
                         }
                         crate::toast::show_pill_error("识别文字失败".into());
-                    }
-                }
-                changed = true;
-            }
-        }
-        let trans = self.pending_trans.lock().ok().and_then(|mut g| g.take());
-        if let Some((epoch, result)) = trans {
-            if epoch == self.ocr_epoch {
-                match result {
-                    Ok(output) => {
-                        if let Some(s) = self.session_mut() {
-                            s.ocr_overlay.apply_translation(
-                                output.full_translated,
-                                output.line_translations,
-                            );
-                        }
-                    }
-                    Err(err) => {
-                        tracing::warn!("inline translation failed: {err}");
-                        if let Some(s) = self.session_mut() {
-                            s.ocr_overlay.switch_to_source();
-                        }
-                        crate::toast::show_pill_error(err);
                     }
                 }
                 changed = true;
@@ -728,9 +701,7 @@ impl OverlayShared {
         } else if s.ocr_overlay.is_ready() && s.ocr_overlay.hovered_chip.is_some() {
             OverlayCursor::Hand
         } else if (s.ocr_overlay.is_ready()
-            && (s.ocr_overlay.drag_anchor.is_some()
-                || s.ocr_overlay.hovered_word.is_some()
-                || s.ocr_overlay.hovered_trans.is_some()))
+            && (s.ocr_overlay.drag_anchor.is_some() || s.ocr_overlay.hovered_word.is_some()))
             || (s.canvas.active_tool == Some(ToolKind::Text) && s.hit_test(gp) == HitTarget::Inside)
         {
             OverlayCursor::IBeam
@@ -843,52 +814,17 @@ impl OverlayShared {
         self.mark_dirty();
     }
 
-    fn start_inline_translation(&mut self) {
-        let Some(core) = &mut self.core else {
-            return;
-        };
-        if core.session.ocr_overlay.source_full_text.trim().is_empty() {
-            return;
-        }
-        if core.session.ocr_overlay.switch_to_translated_if_cached() {
-            self.mark_dirty();
-            return;
-        }
-        self.ocr_epoch = self.ocr_epoch.wrapping_add(1);
-        let epoch = self.ocr_epoch;
-        core.session.ocr_overlay.begin_translate();
-        let trans_cfg = self.translate_config.clone();
-        let full_text = core.session.ocr_overlay.source_full_text.clone();
-        let pending = Arc::clone(&self.pending_trans);
-        let cancel = Arc::clone(&self.snap_cancel);
-        let id = self.id;
-        std::thread::spawn(move || {
-            let output = crate::translate_ui::run_translation(&trans_cfg, &full_text);
-            if cancel.load(Ordering::Relaxed) {
-                return;
-            }
-            if let Ok(mut guard) = pending.lock() {
-                *guard = Some((epoch, output));
-            }
-            crate::settings_ui::wake_overlay(id);
-        });
-        self.mark_dirty();
-    }
-
-    fn toggle_inline_ocr_translate(&mut self) {
+    fn toggle_inline_ocr(&mut self) {
         let Some(mode) = self.session().map(|s| s.ocr_overlay.mode) else {
             return;
         };
         match mode {
             OcrOverlayMode::Hidden => self.start_inline_ocr(),
-            OcrOverlayMode::Source => self.start_inline_translation(),
-            OcrOverlayMode::Translated => {
-                if let Some(s) = self.session_mut() {
-                    s.ocr_overlay.switch_to_source();
-                }
+            OcrOverlayMode::Source => {
+                self.cancel_ocr_overlay();
                 self.mark_dirty();
             }
-            OcrOverlayMode::LoadingOcr | OcrOverlayMode::LoadingTranslate => {}
+            OcrOverlayMode::LoadingOcr => {}
         }
     }
 
@@ -951,7 +887,7 @@ impl OverlayShared {
 
     fn execute_toolbar_action(&mut self, action: ToolbarAction) {
         match action {
-            ToolbarAction::Translate => self.toggle_inline_ocr_translate(),
+            ToolbarAction::Ocr => self.toggle_inline_ocr(),
             ToolbarAction::QrCopy => {
                 if let Some(session) = self.session_mut() {
                     if let Some(qr) = session.current_qr() {
@@ -1051,11 +987,6 @@ impl OverlayShared {
             let scale = core.session.monitors[monitor_index].scale_factor();
             if let Some(chip) = core.session.ocr_overlay.hit_chip(pt, mb, scale) {
                 match chip {
-                    OcrChipAction::Source => {
-                        core.session.ocr_overlay.switch_to_source();
-                        self.mark_dirty();
-                    }
-                    OcrChipAction::Translate => self.start_inline_translation(),
                     OcrChipAction::Copy => self.copy_ocr_overlay_text(),
                     OcrChipAction::Close => {
                         self.cancel_ocr_overlay();
@@ -1064,10 +995,7 @@ impl OverlayShared {
                 }
                 return self.take_effects();
             }
-            if core.session.ocr_overlay.selection.contains(pt)
-                || (core.session.ocr_overlay.mode == OcrOverlayMode::Translated
-                    && core.session.ocr_overlay.hit_trans(pt).is_some())
-            {
+            if core.session.ocr_overlay.selection.contains(pt) {
                 core.session.ocr_overlay.begin_drag(pt);
                 self.mark_dirty();
                 return self.take_effects();
@@ -1706,7 +1634,7 @@ impl OverlayShared {
                 }
             }
             OverlayKey::Char(ch) if !ctrl_down && ch.eq_ignore_ascii_case(&'t') => {
-                self.toggle_inline_ocr_translate();
+                self.toggle_inline_ocr();
             }
             OverlayKey::Char(ch) if !ctrl_down && ch.eq_ignore_ascii_case(&'l') => {
                 if let Some(outcome) = core.session.confirm_long_screenshot() {
@@ -1964,7 +1892,6 @@ pub struct OverlayOptions {
     pub annotation_prefs: AnnotationPrefs,
     pub pin_viewport: Option<PinViewport>,
     pub ocr_config: rustpin_ocr::OcrConfig,
-    pub translate_config: rustpin_ocr::TranslationConfig,
 }
 
 /// 为每块显示器独立创建物理像素 1:1 贴合的全屏无边框 Slint `OverlayWindow`。
@@ -2024,7 +1951,6 @@ impl ActiveOverlay {
                 monitors: monitor_frames,
             }),
             ocr_config: options.ocr_config,
-            translate_config: options.translate_config,
             render_epoch: 0,
             outcome: None,
             notified_done: false,
@@ -2034,7 +1960,6 @@ impl ActiveOverlay {
             pending_qr: Arc::new(Mutex::new(None)),
             ocr_epoch: 0,
             pending_ocr: Arc::new(Mutex::new(None)),
-            pending_trans: Arc::new(Mutex::new(None)),
             initial_focus_monitor,
             open_url_request: None,
             start_refresh_request: false,

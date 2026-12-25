@@ -3,8 +3,6 @@ pub mod local_ocr;
 pub mod mmmojo_ocr;
 pub mod pp_ocr;
 pub mod qr;
-mod sha256;
-pub mod translate;
 pub mod windows_native;
 
 use rustpin_core::{CapturedFrame, PhysicalRect};
@@ -14,13 +12,6 @@ pub use ai_ocr::{AiApiProtocol, AiVisionOcrConfig, AiVisionOcrEngine};
 pub use local_ocr::{detect_local_ocr_paths, DetectedLocalOcr, LocalOcrConfig, LocalOcrEngine};
 pub use pp_ocr::{model_download_urls, model_file_names, PpOcrConfig, PpOcrEngine};
 pub use qr::{decode_qr_bgra, is_safe_http_url, QrDetection};
-pub use translate::{
-    auto_target_lang, create_translator, ocr_and_translate, resolve_target_lang, test_translation,
-    translate_with_config, AiTranslator, AiTranslatorConfig, BaiduTranslator, DeepLTranslator,
-    MicrosoftTranslator, TencentTranslator, TranslateError, TranslateLine, TranslateRequest,
-    TranslateResult, TranslationConfig, TranslationProviderKind, Translator, TranslatorKind,
-    VolcanoTranslator, YoudaoTranslator,
-};
 pub use windows_native::{WindowsOcrConfig, WindowsOcrEngine};
 
 #[derive(Debug, Error)]

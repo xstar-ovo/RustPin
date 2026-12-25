@@ -381,7 +381,7 @@ pub(crate) fn winhttp_post_json(
 }
 
 /// 发送带自定义请求头的跨平台 HTTP/HTTPS POST 请求（基于 `ureq` + 系统原生 TLS），
-/// 供 AI 视觉、大模型翻译与第三方翻译 API 复用。
+/// 供 AI 视觉 OCR 复用。
 pub(crate) fn winhttp_post_with_headers(
     url: &str,
     headers: &[(&str, &str)],

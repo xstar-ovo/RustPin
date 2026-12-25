@@ -27,7 +27,7 @@
 - [x] 移除公共 API 中裸露的 Win32 `HWND`（改用平台无关 `WindowHandle`）与 `SnapWindow.hwnd`（改为 `SnapWindow.handle`）
 - [x] 抽离纯跨平台快捷键解析模块 `hotkey_parse.rs`（支持 `Cmd`/`Command`/`Option`）
 - [x] 统一数据目录、图片目录、深色主题检测、开机自启、文件管理器定位与原子写文件到 `SystemService`
-- [x] 统一替换 `ai_ocr.rs`、`translate.rs`、`updater.rs` 的 WinHTTP 为 `ureq 3`（`native-tls`），移除 `winhttp.dll` 延迟加载
+- [x] 统一替换 `ai_ocr.rs`、`updater.rs` 的 WinHTTP 为 `ureq 3`（`native-tls`），移除 `winhttp.dll` 延迟加载
 - [x] `updater.rs` 适配多平台资产命名、可执行文件魔数校验与替换脚本（Windows `.ps1` / macOS `.sh`）
 
 ### 阶段 2：桌面平台能力与 macOS 后端（骨架与核心完成，待 macOS CI/实机联调）
@@ -53,7 +53,7 @@
 - [x] 录屏倒计时浮窗（`CountdownOverlay`，`countdown.rs`）
 - [x] 右下角桌面通知卡片（`ToastCard`，`toast.rs`）
 - [x] 截图历史记录窗口（`history_ui.rs`）
-- [x] 截图翻译窗口（`translate_ui.rs`）
+- [x] 截图 OCR 结果窗口（`ocr_ui.rs`）
 - [x] 录屏结果卡片（`record_result.rs`）
 - [x] 桌面贴图窗口（`pin.rs`：无边框、置顶、缩放、透明度、鼠标穿透、双击标注）
 - [x] 独立图片编辑器（`image_editor/*`：已迁至 Slint `ImageEditorWindow`，纯 BGRA 缓冲 + `parley + swash` `draw_runs_bgra`，彻底移除 Win32/GDI 依赖；已接入隐形定位 `TextInput` 支持中文 IME 候选框跟随光标）

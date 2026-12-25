@@ -741,7 +741,7 @@ pub fn render_monitor_incremental(
         }
     }
 
-    // 1: 原图 OCR / 翻译叠加层（扫描动画 + 可选中原文/译文卡片 + 迷你切换条）
+    // 1: 原图 OCR 叠加层（扫描动画 + 可选中文字 + 迷你复制条）
     if session.ocr_overlay.is_active() {
         curr_keys[LAYER_OCR_OVERLAY] = LayerKey::OcrOverlay {
             revision: session.ocr_overlay.revision,

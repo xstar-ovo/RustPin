@@ -2,22 +2,12 @@ import { ScrollView } from "std-widgets.slint";
 import { Palette } from "theme.slint";
 import { ActionButton, Tag } from "components/common.slint";
 
-export struct TranslateWordBox {
+export struct OcrWordBox {
     nx: float,
     ny: float,
     nw: float,
     nh: float,
     selected: bool,
-}
-
-export struct TranslateOverlayBox {
-    nx: float,
-    ny: float,
-    nw: float,
-    nh: float,
-    text: string,
-    selected: bool,
-    multiline: bool,
 }
 
 component MiniCopyButton inherits Rectangle {
@@ -50,15 +40,15 @@ component MiniCopyButton inherits Rectangle {
 }
 
 // ---------------------------------------------------------------------------
-// 截图文字识别与翻译窗口（左：原图划选/译文覆盖；右：原文/译文对照栏）
+// 截图文字识别窗口（左：原图划选复制；右：识别原文）
 // ---------------------------------------------------------------------------
-export component TranslateWindow inherits Window {
+export component OcrWindow inherits Window {
     title: root.window-title;
     icon: @image-url("@/assets/icon.png");
     default-font-family: "Microsoft YaHei UI";
     default-font-size: 13px;
-    preferred-width: 980px;
-    preferred-height: 600px;
+    preferred-width: 920px;
+    preferred-height: 580px;
     min-width: 680px;
     min-height: 440px;
     background: Palette.bg-window;
@@ -66,29 +56,21 @@ export component TranslateWindow inherits Window {
     in-out property <bool> dark-mode: false;
     changed dark-mode => { Palette.dark = self.dark-mode; }
 
-    in-out property <string> window-title: "RustPin 文字识别与翻译 · 识别中...";
+    in-out property <string> window-title: "RustPin 文字识别 · 识别中...";
     in-out property <image> source-image;
     in-out property <float> img-src-w: 1.0;
     in-out property <float> img-src-h: 1.0;
 
-    in-out property <[TranslateWordBox]> word-boxes: [];
-    in-out property <[TranslateOverlayBox]> overlay-boxes: [];
-    in-out property <bool> trans-overlay-active: false;
-    in-out property <bool> show-compare-pane: true;
-    in-out property <bool> show-translation-pane: false;
+    in-out property <[OcrWordBox]> word-boxes: [];
     in-out property <bool> has-words: false;
     in-out property <bool> has-source-text: false;
-    in-out property <bool> has-translated-text: false;
-    in-out property <bool> trans-failed: false;
     in-out property <bool> ocr-loading: true;
-    in-out property <bool> trans-loading: false;
 
     in-out property <string> source-text: "正在识别图中文字...";
-    in-out property <string> translated-text: "等待翻译...";
     in-out property <string> status-text: "正在识别图中文字···";
     in-out property <bool> status-is-error: false;
     in-out property <string> toast-text: "";
-    in-out property <string> copy-btn-label: "复制全文";
+    in-out property <string> copy-btn-label: "复制全部原文";
 
     in-out property <bool> drag-visible: false;
     in-out property <float> drag-nx: 0.0;
@@ -98,11 +80,6 @@ export component TranslateWindow inherits Window {
 
     callback copy-selection();
     callback copy-source();
-    callback copy-translated();
-    callback toggle-translate();
-    callback retry-translate();
-    callback toggle-overlay();
-    callback toggle-compare();
     callback drag-start(float, float);
     callback drag-move(float, float);
     callback drag-end();
@@ -112,10 +89,8 @@ export component TranslateWindow inherits Window {
 
     property <length> footer-h: 62px;
     property <length> body-h: max(120px, root.height - root.footer-h);
-    property <length> compare-w: root.show-compare-pane
-        ? max(280px, min(420px, root.width * 0.38))
-        : 0px;
-    property <length> left-w: max(200px, root.width - root.compare-w);
+    property <length> side-w: max(240px, min(380px, root.width * 0.36));
+    property <length> left-w: max(200px, root.width - root.side-w);
 
     stage-focus := FocusScope {
         width: root.width;
@@ -138,7 +113,7 @@ export component TranslateWindow inherits Window {
             reject
         }
 
-        // 左侧原图划选 / 译文覆盖舞台
+        // 左侧原图划选舞台
         Rectangle {
             x: 0px;
             y: 0px;
@@ -175,7 +150,7 @@ export component TranslateWindow inherits Window {
                     image-fit: fill;
                 }
 
-                // 交互划选层（置于文字框下层，拖拽坐标归一化到 0..1）
+                // 交互划选层（拖拽坐标归一化到 0..1）
                 img-ta := TouchArea {
                     width: parent.width;
                     height: parent.height;
@@ -207,7 +182,7 @@ export component TranslateWindow inherits Window {
                 }
 
                 // 原图 OCR 词框高亮
-                if !root.trans-overlay-active: Rectangle {
+                Rectangle {
                     width: parent.width;
                     height: parent.height;
                     for wb in root.word-boxes: Rectangle {
@@ -226,38 +201,6 @@ export component TranslateWindow inherits Window {
                     }
                 }
 
-                // 译文贴字覆盖框
-                if root.trans-overlay-active: Rectangle {
-                    width: parent.width;
-                    height: parent.height;
-                    for ob in root.overlay-boxes: Rectangle {
-                        x: ob.nx * parent.width;
-                        y: ob.ny * parent.height;
-                        width: max(24px, ob.nw * parent.width);
-                        height: max(20px, ob.nh * parent.height);
-                        border-radius: 4px;
-                        border-width: 1px;
-                        border-color: ob.selected ? Palette.accent : Palette.border;
-                        background: ob.selected
-                            ? (Palette.dark ? #1f3d68ee : #dbeafeef)
-                            : Palette.bg-card.with-alpha(0.94);
-
-                        Text {
-                            x: 5px;
-                            y: 2px;
-                            width: max(12px, parent.width - 10px);
-                            height: max(14px, parent.height - 4px);
-                            text: ob.text;
-                            font-size: 13px;
-                            font-weight: 600;
-                            color: Palette.text-primary;
-                            vertical-alignment: ob.multiline ? top : center;
-                            wrap: ob.multiline ? word-wrap : no-wrap;
-                            overflow: elide;
-                        }
-                    }
-                }
-
                 // 拖拽框选虚影
                 if root.drag-visible: Rectangle {
                     x: root.drag-nx * parent.width;
@@ -272,11 +215,11 @@ export component TranslateWindow inherits Window {
             }
         }
 
-        // 右侧「识别原文 / 翻译结果」对照栏
-        if root.show-compare-pane: Rectangle {
+        // 右侧「识别原文」栏
+        Rectangle {
             x: root.left-w;
             y: 0px;
-            width: root.compare-w;
+            width: root.side-w;
             height: root.body-h;
             background: Palette.bg-window;
 
@@ -288,20 +231,11 @@ export component TranslateWindow inherits Window {
                 background: Palette.border;
             }
 
-            property <length> pad: 14px;
-            property <length> gap: 12px;
-            property <length> card-w: max(120px, parent.width - pad * 2);
-            property <length> full-h: max(160px, parent.height - pad * 2);
-            property <length> card1-h: root.show-translation-pane
-                ? (self.full-h - gap) / 2
-                : self.full-h;
-
-            // 原文卡片
             Rectangle {
-                x: parent.pad;
-                y: parent.pad;
-                width: parent.card-w;
-                height: parent.card1-h;
+                x: 14px;
+                y: 16px;
+                width: max(120px, parent.width - 28px);
+                height: max(160px, parent.height - 32px);
                 border-radius: 12px;
                 background: Palette.bg-card;
                 border-width: 1px;
@@ -353,76 +287,6 @@ export component TranslateWindow inherits Window {
                         wrap: word-wrap;
                         font-size: 14px;
                         color: Palette.text-primary;
-                        selection-background-color: Palette.accent.with-alpha(0.32);
-                        selection-foreground-color: Palette.text-primary;
-                    }
-                }
-            }
-
-            // 译文卡片（按需展开）
-            if root.show-translation-pane: Rectangle {
-                x: parent.pad;
-                y: parent.pad + parent.card1-h + parent.gap;
-                width: parent.card-w;
-                height: max(80px, parent.full-h - parent.card1-h - parent.gap);
-                border-radius: 12px;
-                background: Palette.bg-card;
-                border-width: 1px;
-                border-color: Palette.border;
-
-                HorizontalLayout {
-                    x: 12px;
-                    y: 0px;
-                    width: parent.width - 22px;
-                    height: 36px;
-                    spacing: 6px;
-
-                    Text {
-                        text: "翻译结果";
-                        font-size: 13px;
-                        font-weight: 700;
-                        color: Palette.text-primary;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                    }
-
-                    if root.trans-failed && !root.trans-loading: MiniCopyButton {
-                        y: (parent.height - self.height) / 2;
-                        text: "重试";
-                        enabled-btn: root.has-source-text;
-                        clicked => { root.retry-translate(); }
-                    }
-
-                    MiniCopyButton {
-                        y: (parent.height - self.height) / 2;
-                        text: "复制";
-                        enabled-btn: root.has-translated-text;
-                        clicked => { root.copy-translated(); }
-                    }
-                }
-
-                Rectangle {
-                    x: 10px;
-                    y: 36px;
-                    width: parent.width - 20px;
-                    height: 1px;
-                    background: Palette.border;
-                }
-
-                ScrollView {
-                    x: 10px;
-                    y: 42px;
-                    width: parent.width - 20px;
-                    height: max(40px, parent.height - 52px);
-
-                    trans-input := TextInput {
-                        width: parent.width - 16px;
-                        text: root.translated-text;
-                        read-only: true;
-                        single-line: false;
-                        wrap: word-wrap;
-                        font-size: 14px;
-                        color: root.trans-failed ? Palette.danger : Palette.text-primary;
                         selection-background-color: Palette.accent.with-alpha(0.32);
                         selection-foreground-color: Palette.text-primary;
                     }
@@ -480,35 +344,9 @@ export component TranslateWindow inherits Window {
                     text: root.copy-btn-label;
                     primary: true;
                     enabled-btn: root.has-words;
-                    min-w: 96px;
+                    min-w: 120px;
                     btn-h: 34px;
                     clicked => { root.copy-selection(); }
-                }
-
-                ActionButton {
-                    y: (parent.height - self.height) / 2;
-                    text: root.show-translation-pane ? "隐藏译文" : "显示译文";
-                    enabled-btn: root.has-words;
-                    min-w: 88px;
-                    btn-h: 34px;
-                    clicked => { root.toggle-translate(); }
-                }
-
-                ActionButton {
-                    y: (parent.height - self.height) / 2;
-                    text: root.trans-overlay-active ? "原图选字" : "译文覆盖";
-                    enabled-btn: root.has-words;
-                    min-w: 88px;
-                    btn-h: 34px;
-                    clicked => { root.toggle-overlay(); }
-                }
-
-                ActionButton {
-                    y: (parent.height - self.height) / 2;
-                    text: root.show-compare-pane ? "隐藏原文" : "显示原文";
-                    min-w: 88px;
-                    btn-h: 34px;
-                    clicked => { root.toggle-compare(); }
                 }
             }
         }

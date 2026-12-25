@@ -14,7 +14,7 @@ use std::sync::{Mutex, OnceLock};
 use std::thread;
 
 use rustpin_ocr::{
-    detect_local_ocr_paths, model_download_urls, model_file_names, test_translation, AiApiProtocol,
+    detect_local_ocr_paths, model_download_urls, model_file_names, AiApiProtocol,
     AiVisionOcrConfig, AiVisionOcrEngine,
 };
 use rustpin_platform::{
@@ -35,7 +35,7 @@ use crate::updater::{
     CURRENT_VERSION,
 };
 
-use super::{ActiveHotkeys, BannerRequest, ToastAction, ToastRequest, TranslateOpenRequest};
+use super::{ActiveHotkeys, BannerRequest, OcrOpenRequest, ToastAction, ToastRequest};
 
 slint::include_modules!();
 
@@ -47,12 +47,12 @@ mod hollow_frame_host;
 mod hud_host;
 #[path = "image_editor_host.rs"]
 mod image_editor_host;
+#[path = "ocr_host.rs"]
+mod ocr_host;
 #[path = "overlay_host.rs"]
 mod overlay_host;
 #[path = "pin_host.rs"]
 mod pin_host;
-#[path = "translate_host.rs"]
-mod translate_host;
 
 use bars_host::{
     hide_record_bar_on_slint_thread, hide_stitch_bar_on_slint_thread,
@@ -67,6 +67,10 @@ use hud_host::{
     hide_hud_overlay_on_slint_thread, show_hud_overlay_on_slint_thread, HudOverlaySlot,
 };
 use image_editor_host::{open_image_editor_on_slint_thread, ImageEditorSlot};
+use ocr_host::{
+    bgra_to_slint_image, handle_ocr_done, open_ocr_on_slint_thread,
+    refresh_ocr_theme_on_slint_thread,
+};
 use overlay_host::{
     close_overlay_on_slint_thread, open_overlay_on_slint_thread,
     release_idle_overlay_buffers_on_slint_thread, wake_overlay_on_slint_thread, OverlaySlot,
@@ -78,10 +82,6 @@ use pin_host::{
     refresh_pin_styles_on_slint_thread, replace_pin_frame_on_slint_thread,
     set_all_pins_hidden_on_slint_thread, spawn_pin_on_slint_thread,
 };
-use translate_host::{
-    bgra_to_slint_image, handle_translate_ocr_done, handle_translate_text_done,
-    open_translate_on_slint_thread, refresh_translate_theme_on_slint_thread,
-};
 
 const REPO_URL: &str = "https://github.com/xstar-ovo/RustPin";
 const ISSUES_URL: &str = "https://github.com/xstar-ovo/RustPin/issues";
@@ -91,7 +91,7 @@ type SaveCallback = Box<dyn Fn(AppConfig) -> (ActiveHotkeys, Option<String>) + '
 
 static SLINT_STARTED: AtomicBool = AtomicBool::new(false);
 static HISTORY_OPEN: AtomicBool = AtomicBool::new(false);
-static TRANSLATE_ACTIVE_COUNT: AtomicUsize = AtomicUsize::new(0);
+static OCR_ACTIVE_COUNT: AtomicUsize = AtomicUsize::new(0);
 static IS_OPEN: AtomicBool = AtomicBool::new(false);
 static BANNER_VISIBLE: AtomicBool = AtomicBool::new(false);
 static UPDATE_BUSY: AtomicBool = AtomicBool::new(false);
@@ -128,8 +128,8 @@ struct SlintUiCtx {
     history_win: Option<slint::Weak<HistoryWindow>>,
     history_store: std::rc::Rc<RefCell<crate::history::HistoryStore>>,
     history_selected: std::rc::Rc<RefCell<Option<usize>>>,
-    translate_wins: HashMap<u64, TranslateSlot>,
-    translate_loading_timer: slint::Timer,
+    ocr_wins: HashMap<u64, OcrSlot>,
+    ocr_loading_timer: slint::Timer,
     record_result_win: Option<slint::Weak<RecordResultWindow>>,
     record_result_path: std::rc::Rc<RefCell<Option<PathBuf>>>,
     pin_wins: HashMap<u64, PinSlot>,
@@ -152,9 +152,9 @@ struct PinSlot {
     state: std::rc::Rc<RefCell<crate::pin::PinState>>,
 }
 
-struct TranslateSlot {
-    win: slint::Weak<TranslateWindow>,
-    state: std::rc::Rc<RefCell<crate::translate_ui::TranslateState>>,
+struct OcrSlot {
+    win: slint::Weak<OcrWindow>,
+    state: std::rc::Rc<RefCell<crate::ocr_ui::OcrState>>,
 }
 
 enum UiCmd {
@@ -175,16 +175,12 @@ enum UiCmd {
     OpenHistory,
     RefreshHistory,
     RefreshHistoryTheme,
-    OpenTranslate(Box<TranslateOpenRequest>),
-    RefreshTranslateTheme,
-    TranslateOcrDone {
+    OpenOcr(Box<OcrOpenRequest>),
+    RefreshOcrTheme,
+    OcrDone {
         id: u64,
         provider: String,
         result: Result<rustpin_ocr::OcrResult, String>,
-    },
-    TranslateTextDone {
-        id: u64,
-        result: Result<crate::translate_ui::TranslationOutput, String>,
     },
     ShowRecordResult(Box<crate::record_result::RecordResult>),
     SpawnPin {
@@ -242,7 +238,6 @@ enum UiCmd {
     PpOcrProgress(String),
     PpOcrDone(Result<String, String>),
     AiTestDone(Result<String, String>),
-    TransTestDone(Result<String, String>),
 }
 
 fn pending_saves() -> &'static Mutex<Vec<AppConfig>> {
@@ -466,15 +461,15 @@ pub fn refresh_history_theme_if_open() {
     }
 }
 
-pub(crate) fn open_translate_window(req: TranslateOpenRequest) -> Result<(), PlatformError> {
-    TRANSLATE_ACTIVE_COUNT.fetch_add(1, Ordering::Relaxed);
-    let cmd = UiCmd::OpenTranslate(Box::new(req));
+pub(crate) fn open_ocr_window(req: OcrOpenRequest) -> Result<(), PlatformError> {
+    OCR_ACTIVE_COUNT.fetch_add(1, Ordering::Relaxed);
+    let cmd = UiCmd::OpenOcr(Box::new(req));
     if !SLINT_STARTED.load(Ordering::SeqCst) {
         if let Ok(mut queue) = pending_ui_cmds().lock() {
             queue.push(cmd);
         }
         if let Err(err) = ensure_slint_thread() {
-            TRANSLATE_ACTIVE_COUNT.fetch_sub(1, Ordering::Relaxed);
+            OCR_ACTIVE_COUNT.fetch_sub(1, Ordering::Relaxed);
             return Err(err);
         }
         return Ok(());
@@ -483,14 +478,14 @@ pub(crate) fn open_translate_window(req: TranslateOpenRequest) -> Result<(), Pla
     Ok(())
 }
 
-pub fn refresh_translate_theme_if_open() {
-    if TRANSLATE_ACTIVE_COUNT.load(Ordering::Relaxed) > 0 && SLINT_STARTED.load(Ordering::SeqCst) {
-        enqueue_ui_cmd(UiCmd::RefreshTranslateTheme);
+pub fn refresh_ocr_theme_if_open() {
+    if OCR_ACTIVE_COUNT.load(Ordering::Relaxed) > 0 && SLINT_STARTED.load(Ordering::SeqCst) {
+        enqueue_ui_cmd(UiCmd::RefreshOcrTheme);
     }
 }
 
-pub fn translate_active_count() -> usize {
-    TRANSLATE_ACTIVE_COUNT.load(Ordering::Relaxed)
+pub fn ocr_active_count() -> usize {
+    OCR_ACTIVE_COUNT.load(Ordering::Relaxed)
 }
 
 pub fn show_record_result(result: crate::record_result::RecordResult) {
@@ -824,87 +819,6 @@ fn ocr_engine_to_index(key: &str) -> i32 {
     }
 }
 
-fn translation_provider_to_index(key: &str) -> i32 {
-    match key {
-        "deepl" => 1,
-        "baidu" => 2,
-        "tencent" => 3,
-        "youdao" => 4,
-        "volcano" => 5,
-        "microsoft" => 6,
-        _ => 0,
-    }
-}
-
-fn translation_target_lang_to_index(key: &str) -> i32 {
-    match key {
-        "zh-CN" | "zh" => 1,
-        "en" => 2,
-        "ja" => 3,
-        "ko" => 4,
-        _ => 0,
-    }
-}
-
-fn sync_translation_provider_to_ui(win: &SettingsWindow, cfg: &AppConfig) {
-    let (endpoint, model, api_key, app_id, region) = match cfg.translation_provider.as_str() {
-        "deepl" => (
-            cfg.translation_deepl_endpoint.as_str(),
-            "",
-            cfg.translation_deepl_api_key.as_str(),
-            "",
-            "",
-        ),
-        "baidu" => (
-            "",
-            "",
-            cfg.translation_baidu_secret_key.as_str(),
-            cfg.translation_baidu_app_id.as_str(),
-            "",
-        ),
-        "tencent" => (
-            "",
-            "",
-            cfg.translation_tencent_secret_key.as_str(),
-            cfg.translation_tencent_secret_id.as_str(),
-            cfg.translation_tencent_region.as_str(),
-        ),
-        "youdao" => (
-            "",
-            "",
-            cfg.translation_youdao_secret_key.as_str(),
-            cfg.translation_youdao_app_id.as_str(),
-            "",
-        ),
-        "volcano" => (
-            "",
-            "",
-            cfg.translation_volcano_secret_key.as_str(),
-            cfg.translation_volcano_access_key.as_str(),
-            "",
-        ),
-        "microsoft" => (
-            "",
-            "",
-            cfg.translation_microsoft_key.as_str(),
-            "",
-            cfg.translation_microsoft_region.as_str(),
-        ),
-        _ => (
-            cfg.translation_ai_endpoint.as_str(),
-            cfg.translation_ai_model.as_str(),
-            cfg.translation_ai_api_key.as_str(),
-            "",
-            "",
-        ),
-    };
-    win.set_trans_endpoint(endpoint.into());
-    win.set_trans_model(model.into());
-    win.set_trans_api_key(api_key.into());
-    win.set_trans_app_id(app_id.into());
-    win.set_trans_region(region.into());
-}
-
 fn apply_config_to_ui(win: &SettingsWindow, cfg: &AppConfig) {
     let dark = ThemeMode::from_key(&cfg.theme_mode).prefers_dark();
     win.set_dark_mode(dark);
@@ -968,13 +882,6 @@ fn apply_config_to_ui(win: &SettingsWindow, cfg: &AppConfig) {
     win.set_ai_endpoint(cfg.ai_ocr_endpoint.clone().into());
     win.set_ai_model(cfg.ai_ocr_model.clone().into());
     win.set_ai_api_key(cfg.ai_ocr_api_key.clone().into());
-
-    // 翻译
-    win.set_trans_provider_index(translation_provider_to_index(&cfg.translation_provider));
-    win.set_trans_target_lang_index(translation_target_lang_to_index(
-        &cfg.translation_target_lang,
-    ));
-    sync_translation_provider_to_ui(win, cfg);
 
     // 快捷键
     win.set_hotkey_capture(cfg.hotkey_capture.clone().into());
@@ -1123,8 +1030,8 @@ fn init_slint_ctx_on_current_thread() {
                 crate::history::HistoryStore::open_default(),
             )),
             history_selected: std::rc::Rc::new(RefCell::new(None)),
-            translate_wins: HashMap::new(),
-            translate_loading_timer: slint::Timer::default(),
+            ocr_wins: HashMap::new(),
+            ocr_loading_timer: slint::Timer::default(),
             record_result_win: None,
             record_result_path: std::rc::Rc::new(RefCell::new(None)),
             pin_wins: HashMap::new(),
@@ -1298,33 +1205,6 @@ fn ensure_settings_window(
                     }
                     .into();
                 }
-                "translation_provider" => {
-                    cfg.translation_provider = match idx {
-                        1 => "deepl",
-                        2 => "baidu",
-                        3 => "tencent",
-                        4 => "youdao",
-                        5 => "volcano",
-                        6 => "microsoft",
-                        _ => "ai",
-                    }
-                    .into();
-                    if let Some(w) = win_weak.upgrade() {
-                        w.set_trans_test_status("".into());
-                        w.set_trans_test_ok(false);
-                        sync_translation_provider_to_ui(&w, &cfg);
-                    }
-                }
-                "translation_target_lang" => {
-                    cfg.translation_target_lang = match idx {
-                        1 => "zh-CN",
-                        2 => "en",
-                        3 => "ja",
-                        4 => "ko",
-                        _ => "auto",
-                    }
-                    .into();
-                }
                 "update_interval" => {
                     cfg.update_check_interval = match idx {
                         1 => "weekly",
@@ -1355,32 +1235,6 @@ fn ensure_settings_window(
                 "ai_endpoint" => cfg.ai_ocr_endpoint = val.to_string(),
                 "ai_model" => cfg.ai_ocr_model = val.to_string(),
                 "ai_api_key" => cfg.ai_ocr_api_key = val.to_string(),
-                "translation_endpoint" => match cfg.translation_provider.as_str() {
-                    "deepl" => cfg.translation_deepl_endpoint = val.trim().to_string(),
-                    _ => cfg.translation_ai_endpoint = val.trim().to_string(),
-                },
-                "translation_model" => cfg.translation_ai_model = val.trim().to_string(),
-                "translation_api_key" => match cfg.translation_provider.as_str() {
-                    "deepl" => cfg.translation_deepl_api_key = val.trim().to_string(),
-                    "baidu" => cfg.translation_baidu_secret_key = val.trim().to_string(),
-                    "tencent" => cfg.translation_tencent_secret_key = val.trim().to_string(),
-                    "youdao" => cfg.translation_youdao_secret_key = val.trim().to_string(),
-                    "volcano" => cfg.translation_volcano_secret_key = val.trim().to_string(),
-                    "microsoft" => cfg.translation_microsoft_key = val.trim().to_string(),
-                    _ => cfg.translation_ai_api_key = val.trim().to_string(),
-                },
-                "translation_app_id" => match cfg.translation_provider.as_str() {
-                    "baidu" => cfg.translation_baidu_app_id = val.trim().to_string(),
-                    "tencent" => cfg.translation_tencent_secret_id = val.trim().to_string(),
-                    "youdao" => cfg.translation_youdao_app_id = val.trim().to_string(),
-                    "volcano" => cfg.translation_volcano_access_key = val.trim().to_string(),
-                    _ => {}
-                },
-                "translation_region" => match cfg.translation_provider.as_str() {
-                    "tencent" => cfg.translation_tencent_region = val.trim().to_string(),
-                    "microsoft" => cfg.translation_microsoft_region = val.trim().to_string(),
-                    _ => {}
-                },
                 _ => return,
             }
             let cloned = cfg.clone();
@@ -1837,26 +1691,6 @@ fn ensure_settings_window(
                     .map(|_| "连接成功".to_string())
                     .map_err(|e| format!("失败: {e}"));
                 send_ui_cmd(UiCmd::AiTestDone(res));
-            });
-        });
-    }
-
-    // 翻译试译测试
-    {
-        let win_weak = win.as_weak();
-        let st = state.clone();
-        win.on_test_translation(move || {
-            let trans_cfg = st.borrow().to_translation_config();
-            if let Some(w) = win_weak.upgrade() {
-                w.set_trans_test_busy(true);
-                w.set_trans_test_ok(false);
-                w.set_trans_test_status("正在测试翻译…".into());
-            }
-            thread::spawn(move || {
-                let res = test_translation(&trans_cfg)
-                    .map(|translated| format!("你好世界 → {translated}"))
-                    .map_err(|e| format!("失败：{e}"));
-                send_ui_cmd(UiCmd::TransTestDone(res));
             });
         });
     }
@@ -3113,24 +2947,20 @@ fn drain_ui_cmds() {
                 refresh_history_theme_on_slint_thread();
                 continue;
             }
-            UiCmd::OpenTranslate(req) => {
-                open_translate_on_slint_thread(*req);
+            UiCmd::OpenOcr(req) => {
+                open_ocr_on_slint_thread(*req);
                 continue;
             }
-            UiCmd::RefreshTranslateTheme => {
-                refresh_translate_theme_on_slint_thread();
+            UiCmd::RefreshOcrTheme => {
+                refresh_ocr_theme_on_slint_thread();
                 continue;
             }
-            UiCmd::TranslateOcrDone {
+            UiCmd::OcrDone {
                 id,
                 provider,
                 result,
             } => {
-                handle_translate_ocr_done(id, provider, result);
-                continue;
-            }
-            UiCmd::TranslateTextDone { id, result } => {
-                handle_translate_text_done(id, result);
+                handle_ocr_done(id, provider, result);
                 continue;
             }
             UiCmd::ShowRecordResult(result) => {
@@ -3292,10 +3122,9 @@ fn dispatch_settings_cmd(cmd: UiCmd) {
             | UiCmd::OpenHistory
             | UiCmd::RefreshHistory
             | UiCmd::RefreshHistoryTheme
-            | UiCmd::OpenTranslate(_)
-            | UiCmd::RefreshTranslateTheme
-            | UiCmd::TranslateOcrDone { .. }
-            | UiCmd::TranslateTextDone { .. }
+            | UiCmd::OpenOcr(_)
+            | UiCmd::RefreshOcrTheme
+            | UiCmd::OcrDone { .. }
             | UiCmd::ShowRecordResult(_)
             | UiCmd::SpawnPin { .. }
             | UiCmd::ReplacePinFrame { .. }
@@ -3468,23 +3297,6 @@ fn dispatch_settings_cmd(cmd: UiCmd) {
                     Err(msg) => {
                         w.set_ai_test_status(msg.into());
                         w.set_notice_text("AI 连接测试失败".into());
-                        w.set_notice_is_error(true);
-                    }
-                }
-            }
-            UiCmd::TransTestDone(res) => {
-                w.set_trans_test_busy(false);
-                match res {
-                    Ok(msg) => {
-                        w.set_trans_test_ok(true);
-                        w.set_trans_test_status(msg.into());
-                        w.set_notice_text("翻译连接测试成功".into());
-                        w.set_notice_is_error(false);
-                    }
-                    Err(msg) => {
-                        w.set_trans_test_ok(false);
-                        w.set_trans_test_status(msg.into());
-                        w.set_notice_text("翻译连接测试失败".into());
                         w.set_notice_is_error(true);
                     }
                 }
