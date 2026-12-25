@@ -134,7 +134,7 @@ impl SystemService for MacosPlatform {
     }
 
     fn local_datetime_stamp(&self) -> String {
-        unix_utc_stamp()
+        local_datetime_stamp()
     }
 
     fn local_time_offset_secs(&self) -> i64 {
@@ -314,7 +314,29 @@ fn xml_escape(input: &str) -> String {
         .replace('\'', "&apos;")
 }
 
-/// 零依赖的时间戳兜底（UTC），待需要本地时区时按需接入 `libc::localtime_r`。
+fn local_datetime_stamp() -> String {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as libc::time_t;
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    let ok = unsafe { !libc::localtime_r(&secs, &mut tm).is_null() };
+    if ok {
+        format!(
+            "{:04}-{:02}-{:02}_{:02}-{:02}-{:02}",
+            tm.tm_year + 1900,
+            tm.tm_mon + 1,
+            tm.tm_mday,
+            tm.tm_hour,
+            tm.tm_min,
+            tm.tm_sec
+        )
+    } else {
+        unix_utc_stamp()
+    }
+}
+
+/// 零依赖的时间戳兜底（UTC）。
 fn unix_utc_stamp() -> String {
     let secs = SystemTime::now()
         .duration_since(UNIX_EPOCH)
