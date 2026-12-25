@@ -6,12 +6,6 @@ on:
   pull_request:
     branches: [ uat ]
   workflow_dispatch:
-    inputs:
-      run_macos:
-        description: "同时运行 macOS 跨平台检查（仅用于跨平台联调，默认关闭）"
-        required: false
-        type: boolean
-        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
@@ -60,8 +54,8 @@ jobs:
 
   macos-check:
     name: macOS Check & Test
-    # macOS 仅作为手动按需的跨平台联调检查，不占用日常 CI 的 macOS runner 配额
-    if: github.event_name == 'workflow_dispatch' && inputs.run_macos
+    # uat 推送与手动触发时自动运行，PR 仅执行 Windows 门禁以节省容量受限的 macOS runner
+    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     steps:
       - name: Checkout
