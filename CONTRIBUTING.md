@@ -34,14 +34,14 @@ feat/* / fix/* -> dev -> release/vX.Y.Z -> main -> tag(vX.Y.Z) -> 回流 dev
 
 | 表单类型 | 适用场景 | 自动标签 |
 | :--- | :--- | :--- |
-| **🐛 问题反馈（Bug Report）** | 崩溃闪退、渲染错位、DPI/HDR 异常、OCR/录屏/贴图缺陷等 | `bug` + 自动识别 `area:*` |
-| **✨ 功能建议（Feature Request）** | 新功能、交互改进、性能优化或 OCR 协议扩展 | `enhancement` + 自动识别 `area:*` |
-| **💬 使用咨询与其他反馈** | 配置答疑、使用讨论或非 Bug/非功能类反馈 | `question` |
+| **问题反馈（Bug Report）** | 崩溃闪退、渲染错位、DPI/HDR 异常、OCR/录屏/贴图缺陷等 | `bug` + 自动识别 `area:*` |
+| **功能建议（Feature Request）** | 新功能、交互改进、性能优化或 OCR 协议扩展 | `enhancement` + 自动识别 `area:*` |
+| **使用咨询与其他反馈** | 配置答疑、使用讨论或非 Bug/非功能类反馈 | `question` |
 
 ### 提交 Issue 必备要求
 
 1. **先查重与 FAQ**：提交前先查阅 [README 常见问题（FAQ）](README.md#常见问题faq) 并搜索现有 Issues，避免重复。
-2. **Bug 反馈提供定位要素**：填写 **RustPin 版本 + Windows 版本**（涉及多屏/DPI/HDR 或特定 OCR 引擎时一并注明）、简明复现步骤与现象；必要时附 `%APPDATA%\RustPin\error.log` 片段或截图。
+2. **Bug 反馈提供定位要素**：填写 **RustPin 版本 + Windows 版本**（涉及多屏/DPI/HDR 或特定 OCR 引擎时一并注明）、简明复现步骤与现象；必要时附 `%APPDATA%\RustShot\error.log` 片段或截图。
 3. **功能建议说清场景**：说明**使用场景、当前痛点与期望交互**，并兼顾 RustPin **~1 MB 单文件轻量定位**。
 4. **隐私脱敏**：**严禁提交** AI OCR API Key、代理密码或未经打码的个人隐私截图/日志。
 5. **自动打标**：提交后 `Issue Triage` 会自动按所属模块打 `area:*` 标签；缺少关键环境或复现信息时会标记 `status: needs-info` / `status: needs-reproduction`。
@@ -116,7 +116,7 @@ PR 标题与 Git Commit 均采用 **Conventional Commits 英文小写类型前�
 | `style` | 仅代码格式调整（`rustfmt`）或纯视觉微调 |
 | `docs` | README、贡献指南、注释、文档更新 |
 | `test` | 新增或修复单元测试 |
-| `ci` | GitHub Actions、CNB 同步与发布流水线变更 |
+| `ci` | GitHub Actions 与发布流水线变更 |
 | `build` | Cargo 依赖、编译选项、打包脚本调整 |
 | `chore` | 杂项维护、发版升版本号（如 `chore(release): 发布 RustPin v0.4.0`） |
 
@@ -129,12 +129,14 @@ PR 标题与 Git Commit 均采用 **Conventional Commits 英文小写类型前�
 ### 示例与禁止写法
 
 ```text
-✅ fix(updater): 启用系统自动代理并绕过 GitHub API 403 限流
-✅ feat(canvas): 支持折线工具提交前拖拽任意顶点微调
-✅ perf(stitch): 引入行指纹条带加速长截图逐像素偏移搜索
+推荐写法：
+fix(updater): 启用系统自动代理并绕过 GitHub API 403 限流
+feat(canvas): 支持折线工具提交前拖拽任意顶点微调
+perf(stitch): 引入行指纹条带加速长截图逐像素偏移搜索
 
-❌ 新增：支持折线工具（禁止使用中文类型前缀）
-❌ fix: fix bug / chore: 更新代码（摘要空泛无信息量）
+禁止写法：
+新增：支持折线工具（禁止使用中文类型前缀）
+fix: fix bug / chore: 更新代码（摘要空泛无信息量）
 ```
 
 ---
@@ -223,7 +225,7 @@ cargo build --release
    - 更新根 `Cargo.toml` 的 `[workspace.package].version` 并运行 `cargo test --workspace` 同步 `Cargo.lock`。
    - 核对 `README.md` / 更新日志并提交 `chore(release): 发布 RustPin v0.4.0 <核心主题>`。
    - 确认 CI 全部通过且单文件便携版真机回归无误。
-3. **合入 `main` 并打附注标签触发 GitHub / CNB 双平台发布**：
+3. **合入 `main` 并打附注标签触发 GitHub 发布**：
    ```bash
    git checkout main
    git pull origin main

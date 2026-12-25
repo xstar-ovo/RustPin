@@ -172,7 +172,7 @@ jobs:
                   owner,
                   repo,
                   issue_number,
-                  body: `ℹ️ @${actor} 当前无人认领，无需取消。`,
+                  body: `@${actor} 当前无人认领，无需取消。`,
                 });
                 return;
               }
@@ -185,7 +185,7 @@ jobs:
                     owner,
                     repo,
                     issue_number,
-                    body: `⚠️ @${actor} 本 Issue 当前由 @${currentClaimer} 认领。请对方评论 \`取消认领\`，或联系维护者释放。`,
+                    body: `@${actor} 本 Issue 当前由 @${currentClaimer} 认领。请对方评论 \`取消认领\`，或联系维护者释放。`,
                   });
                   return;
                 }
@@ -196,9 +196,9 @@ jobs:
               await removeLabels([CLAIMED_LABEL]);
 
               let newBody = body;
-              if (CLAIM_MARKER_RE.test(newBody) || /### 🔐 认领状态/.test(newBody)) {
+              if (CLAIM_MARKER_RE.test(newBody) || /### (?:[^\s#]+\s+)?认领状态/.test(newBody)) {
                 newBody = newBody
-                  .replace(/\n*### 🔐 认领状态[\s\S]*?(?=\n## |\n# |$)/, '')
+                  .replace(/\n*### (?:[^\s#]+\s+)?认领状态[\s\S]*?(?=\n## |\n# |$)/, '')
                   .replace(/\n*<!--\s*rustpin-claim\s*:\s*[A-Za-z0-9-]+\s*-->\s*/g, '')
                   .trimEnd();
                 await github.rest.issues.update({ owner, repo, issue_number, body: newBody });
@@ -208,7 +208,7 @@ jobs:
                 owner,
                 repo,
                 issue_number,
-                body: `🔓 @${actor} 已取消认领${who !== actor ? `（原认领人 @${who}）` : ''}。其他人可评论 \`我想做\` 重新认领。`,
+                body: `@${actor} 已取消认领${who !== actor ? `（原认领人 @${who}）` : ''}。其他人可评论 \`我想做\` 重新认领。`,
               });
               return;
             }
@@ -220,7 +220,7 @@ jobs:
                 repo,
                 issue_number,
                 body:
-                  `⚠️ @${actor} 本 Issue 已由 @${currentClaimer} 认领。\n\n` +
+                  `@${actor} 本 Issue 已由 @${currentClaimer} 认领。\n\n` +
                   `- 若对方长期无进展，可评论提醒，或由维护者 \`取消认领\` 后重新开放\n` +
                   `- 也欢迎在本讨论下交流思路，必要时由维护者拆分子任务`,
               });
@@ -232,7 +232,7 @@ jobs:
                 owner,
                 repo,
                 issue_number,
-                body: `✅ @${actor} 你已经是本 Issue 的认领人，无需重复认领。加油 💪`,
+                body: `@${actor} 你已经是本 Issue 的认领人，无需重复认领。加油！`,
               });
               return;
             }
@@ -243,14 +243,14 @@ jobs:
 
             const stamp = new Date().toISOString().slice(0, 10);
             const claimBlock =
-              `\n\n### 🔐 认领状态\n\n` +
+              `\n\n### 认领状态\n\n` +
               `- 认领人：@${actor}\n` +
               `- 认领日期：${stamp}\n` +
               `- 取消方式：评论 \`取消认领\` 或 \`/unclaim\`\n` +
               `<!-- rustpin-claim: ${actor} -->\n`;
 
             let newBody = body
-              .replace(/\n*### 🔐 认领状态[\s\S]*?(?=\n## |\n# |$)/, '')
+              .replace(/\n*### (?:[^\s#]+\s+)?认领状态[\s\S]*?(?=\n## |\n# |$)/, '')
               .replace(/\n*<!--\s*rustpin-claim\s*:\s*[A-Za-z0-9-]+\s*-->\s*/g, '')
               .trimEnd() + claimBlock;
             await github.rest.issues.update({ owner, repo, issue_number, body: newBody });
@@ -269,7 +269,7 @@ jobs:
                 owner,
                 repo,
                 issue_number,
-                body: `✅ @${actor} 已认领本 Issue，并已加入 **Assignees**。\n\n${nextSteps}`,
+                body: `@${actor} 已认领本 Issue，并已加入 **Assignees**。\n\n${nextSteps}`,
               });
             } else {
               await github.rest.issues.createComment({
@@ -277,7 +277,7 @@ jobs:
                 repo,
                 issue_number,
                 body:
-                  `✅ @${actor} 已认领本 Issue（已标记 \`claimed\`）。\n\n` +
+                  `@${actor} 已认领本 Issue（已标记 \`claimed\`）。\n\n` +
                   `> 说明：GitHub 仅允许将**仓库协作者**设为正式 Assignee。当前已通过标签与正文锚点记录认领状态，**社区认领同样生效**，其他人重复认领会被自动拦截。\n\n` +
                   nextSteps,
               });

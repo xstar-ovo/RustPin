@@ -1,7 +1,7 @@
 ---
 name: rustpin-release-changelog
 description: >-
-  Generates structured per-version changelogs, GitHub/CNB release notes, and
+  Generates structured per-version changelogs, GitHub release notes, and
   guides the RustPin version release workflow. Use when preparing a release,
   bumping workspace version, updating CHANGELOG.md, or summarizing changes
   between Git tags.
@@ -9,7 +9,7 @@ description: >-
 
 # RustPin 版本发布与更新日志规范
 
-在准备新版本发布、生成 `CHANGELOG.md` 或撰写 GitHub / CNB Release Notes 时，严格按本流程执行。模板见 [changelog-template.md](./references/changelog-template.md)。
+在准备新版本发布、生成 `CHANGELOG.md` 或撰写 GitHub Release Notes 时，严格按本流程执行。模板见 [changelog-template.md](./references/changelog-template.md)。
 
 > **CI 与 Release 拆分**（`.github/workflows/ci.yml` 仅做持续集成校验，`.github/workflows/release.yml` 仅由版本标签或手动触发），并通过 **Draft → Build → Publish** 门禁确保只有全部阻塞构建通过后才对外发布。
 
@@ -43,18 +43,18 @@ description: >-
 
 ## 3. 更新日志标准结构
 
-统一适用于 `CHANGELOG.md`、GitHub Release Notes 与 CNB Release 正文（完整示例见 [changelog-template.md](./references/changelog-template.md)）：
+统一适用于 `CHANGELOG.md` 与 GitHub Release Notes（完整示例见 [changelog-template.md](./references/changelog-template.md)）：
 
 - **版本标题**：`## [vX.Y.Z] - YYYY-MM-DD — <一句版本核心主题>`
 - **标准分组**（按以下顺序排列，**仅保留有实际条目的分组，不留空标题**）：
-  1. `### ✨ 新增功能`
-  2. `### 🚀 优化与性能`
-  3. `### 🐛 问题修复`
-  4. `### ⚠️ 升级与兼容提示`（仅在配置字段变化、依赖变化或需手动覆盖升级时输出）
-  5. `### 🔧 工程与构建`（仅在 CI/打包/分发渠道调整时简述）
-- **下载与校验说明**：每版 Release Notes 末尾附上双渠道下载与完整性校验说明：
-  - CNB 国内高速源：`https://cnb.cool/rustpin.cnb/RustPin/-/releases/tag/vX.Y.Z`
-  - GitHub Releases：`https://github.com/just4pepsi/RustPin/releases/tag/vX.Y.Z`
+  1. `### 新增功能`
+  2. `### 优化与性能`
+  3. `### 问题修复`
+  4. `### 升级与兼容提示`（仅在配置字段变化、依赖变化或需手动覆盖升级时输出）
+  5. `### 工程与构建`（仅在 CI/打包/分发渠道调整时简述）
+  6. `### 下载与校验`（每版 Release Notes 末尾附下载与校验说明）
+- **下载与校验说明**：每版 Release Notes 末尾附上下载与完整性校验说明：
+  - GitHub Releases：`https://github.com/xstar-ovo/RustPin/releases/tag/vX.Y.Z`
   - 产物清单：`rustpin.exe`（Windows x64 单文件便携版）与 `rustpin.exe.sha256`（SHA-256 校验文件）
 
 ## 4. Dev 发包流程（按标签触发，不污染日常提交）
@@ -107,6 +107,6 @@ git push origin "v0.4.2-dev.$date.1"
    - 将 `release/vX.Y.Z` 合入 `main`（可通过向 `main` 提 PR 过门禁，或本地 `git merge --no-ff release/vX.Y.Z`）：
    - 在 `main` 上创建附注标签（Annotated Tag）：`git tag -a vX.Y.Z -m "RustPin vX.Y.Z: <摘要>"`
    - 推送触发云端构建与双发：`git push origin main` 与 `git push origin vX.Y.Z`
-6. **发布后核验**：确认 GitHub Actions `Release` 流水线中 `prepare` → `build-windows` → `publish` → `sync-cnb` 均成功，且两端均包含 `rustpin.exe` 与 `rustpin.exe.sha256`。
+6. **发布后核验**：确认 GitHub Actions `Release` 流水线中 `prepare` → `build-windows` → `publish` 均成功，且发布附件包含 `rustpin.exe` 与 `rustpin.exe.sha256`。
 7. **将 `main` 回流至 `dev`（发版后必做）**：
    `git checkout dev` → `git pull origin dev` → `git merge main` → `git push origin dev`，确保下一轮开发基于已发布代码线继续推进。

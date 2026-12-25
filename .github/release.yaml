@@ -8,31 +8,31 @@ changelog:
     authors:
       - dependabot
   categories:
-    - title: ✨ 新增功能
+    - title: 新增功能
       labels:
         - feat
         - feature
         - enhancement
-    - title: 🚀 优化与性能
+    - title: 优化与性能
       labels:
         - perf
         - performance
         - refactor
         - optimization
-    - title: 🐛 问题修复
+    - title: 问题修复
       labels:
         - bug
         - fix
-    - title: 📖 文档与规范
+    - title: 文档与规范
       labels:
         - docs
         - documentation
-    - title: 🔧 工程与构建
+    - title: 工程与构建
       labels:
         - ci
         - build
         - chore
         - workflow
-    - title: 📦 其他更新
+    - title: 其他更新
       labels:
         - "*"

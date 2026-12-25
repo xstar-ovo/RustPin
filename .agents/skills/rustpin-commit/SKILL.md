@@ -33,7 +33,7 @@ description: >-
 | `样式` | 仅代码格式调整（如 `rustfmt`）或纯视觉样式微调 |
 | `文档` | README、设计文档、注释、Skill 更新 |
 | `测试` | 新增或修复单元测试 |
-| `流水线` | GitHub Actions、CNB 同步与发布流水线变更 |
+| `流水线` | GitHub Actions 与发布流水线变更 |
 | `构建` | Cargo 依赖、编译选项、打包脚本调整 |
 | `发布` | 发版升版本号、版本更新日志（如 `发布：RustPin v0.4.1`） |
 
@@ -58,11 +58,11 @@ description: >-
 
 ### 带正文的多要点提交
 ```text
-新增：支持 CNB/GitHub 更新源切换与应用内一键热更新
+新增：支持更新检查与应用内一键热更新
 
-- 设置页新增更新源下拉项（CNB 国内源 / GitHub），并持久化至 config.toml
+- 设置页支持切换自动检查更新频率，并持久化至 config.toml
 - 内置零依赖 SHA-256 校验，下载安装包并校验通过后原子替换重启
-- 发布流水线同步生成并上传 rustpin.exe.sha256 至 GitHub 与 CNB Releases
+- 发布流水线同步生成并上传 rustpin.exe.sha256 至 GitHub Releases
 ```
 
 ### 优化类提交

@@ -1,4 +1,4 @@
-name: 💬 使用咨询与其他反馈
+name: 使用咨询与其他反馈
 description: 配置疑问、OCR 接入咨询或其他非 Bug / 非需求类反馈
 title: "[Question] "
 labels: ["question"]
@@ -7,7 +7,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        提问前建议先查阅 [README 常见问题（FAQ）](https://github.com/just4pepsi/RustPin#常见问题faq)。**请勿粘贴 API Key 或个人隐私信息。**
+        提问前建议先查阅 [README 常见问题（FAQ）](https://github.com/xstar-ovo/RustPin#常见问题faq)。**请勿粘贴 API Key 或个人隐私信息。**
 
   - type: textarea
     id: content

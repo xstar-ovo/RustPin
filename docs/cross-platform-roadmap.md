@@ -9,19 +9,19 @@
 
 | Crate | 状态 | 说明 |
 | --- | --- | --- |
-| `rustpin-core` | ✅ 已跨平台 | 纯几何、颜色、像素缓冲与 PNG 编解码 |
-| `rustpin-stitch` | ✅ 已跨平台 | 纯长截图拼接算法 |
-| `rustpin-capture` | ✅ 基本就绪 | 已基于 `xcap = "0.9"`；待 macOS 实测权限引导与多屏缩放 |
-| `rustpin-platform` | ✅ 架构就绪 | 核心 Trait + `windows/` + `macos/` + `stub.rs` 已拆分；待 macOS 实机/CI 联调 |
-| `rustpin-ocr` | ✅ 依赖已解耦 | `windows` 仅 `cfg(windows)`；HTTP 已统一至 `ureq` (`native-tls`)；待 macOS Vision OCR 可选增强 |
-| `rustpin-recorder` | ⚠️ 部分跨平台 | `GifRecorder` 纯 Rust 已跨平台；`mp4.rs`（MediaFoundation）/ `audio.rs`（WASAPI）仅 Windows |
-| `rustpin-app` | ✅ 主循环已跨平台 | 全部业务窗口、主控制器与全部定时器已统一运行在进程主线程 Slint 事件循环；仅剩薄层 `win32_bridge`（`cfg(windows)`）；已接入 `macos-check` CI 与隐形 `TextInput` 中文 IME 候选框定位，待 macOS CI 实际验证 |
+| `rustpin-core` | 已跨平台 | 纯几何、颜色、像素缓冲与 PNG 编解码 |
+| `rustpin-stitch` | 已跨平台 | 纯长截图拼接算法 |
+| `rustpin-capture` | 基本就绪 | 已基于 `xcap = "0.9"`；待 macOS 实测权限引导与多屏缩放 |
+| `rustpin-platform` | 架构就绪 | 核心 Trait + `windows/` + `macos/` + `stub.rs` 已拆分；待 macOS 实机/CI 联调 |
+| `rustpin-ocr` | 依赖已解耦 | `windows` 仅 `cfg(windows)`；HTTP 已统一至 `ureq` (`native-tls`)；待 macOS Vision OCR 可选增强 |
+| `rustpin-recorder` | 部分跨平台 | `GifRecorder` 纯 Rust 已跨平台；`mp4.rs`（MediaFoundation）/ `audio.rs`（WASAPI）仅 Windows |
+| `rustpin-app` | 主循环已跨平台 | 全部业务窗口、主控制器与全部定时器已统一运行在进程主线程 Slint 事件循环；仅剩薄层 `win32_bridge`（`cfg(windows)`）；已接入 `macos-check` CI 与隐形 `TextInput` 中文 IME 候选框定位，待 macOS CI 实际验证 |
 
 ---
 
 ## 二、分阶段任务清单
 
-### 阶段 1：构建解耦与基础服务抽象（✅ 已完成）
+### 阶段 1：构建解耦与基础服务抽象（已完成）
 - [x] 将 `rustpin-ocr` 的 `windows` 依赖移至 `[target.'cfg(windows)'.dependencies]`，`windows_native.rs` / `mmmojo_ocr.rs` / `local_ocr.rs` 按平台条件编译
 - [x] 抽象 `rustpin-platform` 公共接口为 Trait（`InstanceLock` / `HotKeyHandle` / `TrayHandle` / `ClipboardService` / `DialogService` / `DisplayService` / `WindowService` / `SystemService` / `Platform`）
 - [x] 移除公共 API 中裸露的 Win32 `HWND`（改用平台无关 `WindowHandle`）与 `SnapWindow.hwnd`（改为 `SnapWindow.handle`）
@@ -30,7 +30,7 @@
 - [x] 统一替换 `ai_ocr.rs`、`translate.rs`、`updater.rs` 的 WinHTTP 为 `ureq 3`（`native-tls`），移除 `winhttp.dll` 延迟加载
 - [x] `updater.rs` 适配多平台资产命名、可执行文件魔数校验与替换脚本（Windows `.ps1` / macOS `.sh`）
 
-### 阶段 2：桌面平台能力与 macOS 后端（✅ 骨架与核心完成，待 macOS CI/实机联调）
+### 阶段 2：桌面平台能力与 macOS 后端（骨架与核心完成，待 macOS CI/实机联调）
 - [x] 新增跨平台双 `\0` 文件过滤器解析器 `rustpin-platform/src/filter.rs`
 - [x] 新增 `MacosPlatform` 原生子模块（全部隔离在 `[target.'cfg(target_os = "macos")'.dependencies]` 下）：
   - [x] `instance.rs`：`flock` 单实例锁
@@ -47,7 +47,7 @@
 - [x] 新增 `rustpin-app/src/controller_bus.rs`，将 11 条 `WM_USER` + `PostMessageW` 裸指针消息统一收敛为类型安全的 `ControllerMsg` 队列与可插拔唤醒器；移除 `pin.rs`、`record_ui/worker.rs`、`settings_ui/mod.rs`、`settings_ui/slint_bridge.rs`、`toast.rs` 中的控制器 `HWND`/`WM_USER` 依赖
 - [x] 将 `main.rs` 主事件循环与全部 `SetTimer` 彻底迁出 Win32 隐藏窗口，与进程主线程 Slint 事件循环合二为一（`controller_bus` 唤醒器已统一至 `slint::invoke_from_event_loop`，`record_ui`/`stitch_ui`/`main.rs` 全部改用 `slint::Timer`，仅保留 `cfg(windows)` 极薄 `win32_bridge` 负责热键/托盘转发）；同时完成 F1 毫秒级响应优化（`OverlayWindow` 复用池 + 零拷贝 `SharedPixelBuffer` + 常驻/预热 `ParleyEngine` + `rustpin-core` `opt-level = 3` 像素热路径）
 
-### 阶段 3：UI 与渲染层全面迁至 Slint（🚧 进行中）
+### 阶段 3：UI 与渲染层全面迁至 Slint（进行中）
 - [x] 设置中心（`SettingsWindow`）
 - [x] 顶部悬浮提示胶囊（`TopBanner`）
 - [x] 录屏倒计时浮窗（`CountdownOverlay`，`countdown.rs`）
