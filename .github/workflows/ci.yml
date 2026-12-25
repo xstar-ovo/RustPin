@@ -5,6 +5,13 @@ on:
     branches: [ uat ]
   pull_request:
     branches: [ uat ]
+  workflow_dispatch:
+    inputs:
+      run_macos:
+        description: "同时运行 macOS 跨平台检查（仅用于跨平台联调，默认关闭）"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
@@ -53,6 +60,8 @@ jobs:
 
   macos-check:
     name: macOS Check & Test
+    # macOS 仅作为手动按需的跨平台联调检查，不占用日常 CI 的 macOS runner 配额
+    if: github.event_name == 'workflow_dispatch' && inputs.run_macos
     runs-on: macos-latest
     steps:
       - name: Checkout
@@ -77,7 +86,7 @@ jobs:
   ci-gate:
     name: CI Gate
     if: always()
-    needs: [windows-check, macos-check]
+    needs: [windows-check]
     runs-on: ubuntu-latest
     steps:
       - name: Verify required platform checks
@@ -85,11 +94,8 @@ jobs:
         run: |
           set -euo pipefail
           echo "windows-check: ${{ needs.windows-check.result }}"
-          echo "macos-check: ${{ needs.macos-check.result }}"
           if [[ "${{ needs.windows-check.result }}" != "success" ]]; then
             echo "::error::windows-check did not succeed (${{ needs.windows-check.result }})"
             exit 1
           fi
-          # macOS 目前处于跨平台联调阶段，待稳定后取消下行注释即可纳入强阻断门禁：
-          # if [[ "${{ needs.macos-check.result }}" != "success" ]]; then exit 1; fi
 

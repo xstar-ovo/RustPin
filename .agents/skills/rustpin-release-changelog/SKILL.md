@@ -59,7 +59,7 @@ description: >-
 
 ## 4. 预发布发包流程（按标签触发，不污染日常提交）
 
-日常 `git push origin uat` 仅运行 `ci.yml`（格式、Clippy、单测、编译 smoke check 与 `macos-check`），**不会**每次推送都生成 Release。需要发预发布测试包时按以下方式触发：
+日常 `git push origin uat` 仅运行 `ci.yml`（格式、Clippy、单测、编译 smoke check；`macos-check` 改为仅手动触发 `workflow_dispatch` 并勾选 `run_macos` 时运行），**不会**每次推送都生成 Release。需要发预发布测试包时按以下方式触发：
 
 | 通道                       | 触发方式                         | 标签示例                                                  | 产物文件名                                                    | Actions Artifact              | 是否推送正式版自动更新                    |
 | :------------------------- | :------------------------------- | :-------------------------------------------------------- | :------------------------------------------------------------ | :---------------------------- | :---------------------------------------- |
@@ -77,7 +77,7 @@ git tag -a "v0.5.0-preview.1" -m "RustPin v0.5.0-preview.1 预览构建"
 git push origin "v0.5.0-preview.1"
 ```
 
-> 也可在 GitHub Actions → `Release` 页面手动点击 `Run workflow`，填写已有标签 `release_tag` 重跑构建与发布。
+> 也可在 GitHub Actions → `Release` 页面手动点击 `Run workflow`，填写已有标签 `release_tag` 重跑构建与发布，避免通过移动标签重复触发流水线。
 
 ### 本地打包命令
 
@@ -111,9 +111,9 @@ bash scripts/package-macos.sh release  # 输出 dist/RustPin-macos-arm64.dmg 等
    - 更新 `CHANGELOG.md`（若项目维护该文件），并核对 `README.md` 中的版本或新功能说明。
 3. **全量验证通过**：工作区干净，且 `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace` 全部通过。
 4. **提交发版 Commit 并推送 `uat`**：
-   - 使用 `发布：RustPin vX.Y.Z <核心主题>`（或 `chore(release): 发布 RustPin vX.Y.Z <核心主题>`）提交，并推送 `git push origin uat`。
+   - 使用 `chore(release): 发布 RustPin vX.Y.Z <核心主题>` 提交，并推送 `git push origin uat`。
 5. **打附注标签并推送触发发布**：
    - 在 `uat` 当前提交创建附注标签（Annotated Tag）：`git tag -a vX.Y.Z -m "RustPin vX.Y.Z: <摘要>"`
    - 推送标签：`git push origin vX.Y.Z`
    - 预发布场景使用带 `-` 的后缀标签，例如 `v0.5.0-preview.1`。
-6. **发布后核验**：确认 GitHub Actions `Release` 流水线中 `prepare` → `build-windows`、`build-macos` → `publish` 均成功，且发布附件包含 Windows 产物（`rustpin.exe` / `rustpin.exe.sha256` / `RustPin-windows-x64.zip`，预发布为 `rustpin-dev.exe` 命名的对应文件）与 macOS 产物（`RustPin-macos-arm64.dmg` / `.sha256`、`rustpin-macos-arm64` / `.sha256`，预发布为 `RustPin-dev-macos-arm64.dmg`）。
+6. **发布后核验**：确认 `prepare` → `build-windows` 成功；预览版在 Windows 产物就绪后由 `publish-preview` 先行发布，`build-macos` 继续上传 macOS 产物（若 runner 排队失败可稍后手动重跑补传）；正式版需 `build-macos` 与 `publish` 全部成功。最终附件应包含 Windows 产物（`rustpin.exe` / `rustpin.exe.sha256` / `RustPin-windows-x64.zip`，预发布为 `rustpin-dev.exe` 命名的对应文件）与 macOS 产物（`RustPin-macos-arm64.dmg` / `.sha256`、`rustpin-macos-arm64` / `.sha256`，预发布为 `RustPin-dev-macos-arm64.dmg`）。

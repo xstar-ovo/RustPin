@@ -21,7 +21,7 @@ env:
 jobs:
   # 参考 t8y2/dbx 的 Draft -> Build -> Publish 门禁机制：
   # 1. 识别预发布通道（标签含 `-`）与正式 release 通道；
-  # 2. 先创建/确认 Draft Release，全部阻塞平台构建上传完毕后才对外发布，避免半成品 Release。
+  # 2. 先创建/确认 Draft Release，预览版在 Windows 产物就绪后即可先行发布，正式版需全部平台构建成功后才发布，避免半成品稳定版。
   prepare:
     name: Prepare Draft Release
     runs-on: ubuntu-latest
@@ -152,6 +152,7 @@ jobs:
     name: Build Windows (${{ needs.prepare.outputs.channel }})
     needs: prepare
     runs-on: windows-latest
+    # 格式、Clippy 与单元测试由 uat 的 CI 门禁负责；发布任务只做 release 构建与打包，避免重复执行检查
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -161,20 +162,9 @@ jobs:
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
-
-      - name: Check formatting
-        run: cargo fmt --all -- --check
-
-      - name: Run Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
-
-      - name: Run unit tests
-        run: cargo test --workspace
 
       - name: Build Release binary
         run: cargo build --release
@@ -259,7 +249,7 @@ jobs:
             dist/rustpin-macos-arm64
             dist/rustpin-macos-arm64.sha256
 
-      - name: Upload assets to draft GitHub Release
+      - name: Upload macOS assets to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
@@ -273,29 +263,42 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" \
             --clobber
 
-  publish:
-    name: Publish Release (${{ needs.prepare.outputs.channel }})
-    needs: [prepare, build-windows, build-macos]
+  publish-preview:
+    name: Publish Preview Release
+    # 预览版：Windows 产物就绪即可先发布，macOS 产物由 build-macos 继续上传，避免 macOS runner 排队阻塞预览发布
+    if: needs.prepare.outputs.is_prerelease == 'true'
+    needs: [prepare, build-windows]
     runs-on: ubuntu-latest
     steps:
-      - name: Publish draft GitHub Release
+      - name: Publish draft prerelease
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
           TAG="${{ needs.prepare.outputs.tag }}"
-          IS_PRE="${{ needs.prepare.outputs.is_prerelease }}"
-          if [[ "$IS_PRE" == "true" ]]; then
-            gh release edit "$TAG" \
-              --repo "${GITHUB_REPOSITORY}" \
-              --draft=false \
-              --prerelease \
-              --latest=false
-          else
-            gh release edit "$TAG" \
-              --repo "${GITHUB_REPOSITORY}" \
-              --draft=false \
-              --prerelease=false \
-              --latest
-          fi
+          gh release edit "$TAG" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --draft=false \
+            --prerelease \
+            --latest=false
+
+  publish:
+    name: Publish Stable Release
+    # 正式版：必须等待 Windows 与 macOS 全部构建成功后再发布，保证产物完整
+    if: needs.prepare.outputs.is_prerelease != 'true'
+    needs: [prepare, build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish draft stable release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${{ needs.prepare.outputs.tag }}"
+          gh release edit "$TAG" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --draft=false \
+            --prerelease=false \
+            --latest
