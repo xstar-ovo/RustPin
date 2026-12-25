@@ -160,14 +160,6 @@ pub struct AppConfig {
     pub notify_on_startup: bool,
     /// 界面主题模式：`light` / `dark` / `system`。
     pub theme_mode: String,
-    /// 设置中心主按钮色，支持 #RRGGBB 或 #RRGGBBAA。
-    pub theme_button_color: String,
-    /// 主按钮悬停色。
-    pub theme_button_hover_color: String,
-    /// 卡片、弹层和下拉菜单边框色。
-    pub theme_border_color: String,
-    /// 输入框、次级按钮和复选框边界色。
-    pub theme_control_border_color: String,
     /// 启动时自动检查新版本并展示托盘/红点/桌面提醒（关闭后仍可手动检查更新）。
     pub auto_check_update: bool,
     /// 用户选择暂不提醒的版本标签（例如 `v0.4.0`）。
@@ -254,10 +246,6 @@ impl Default for AppConfig {
             auto_start: false,
             notify_on_startup: true,
             theme_mode: "system".into(),
-            theme_button_color: "#2589FF".into(),
-            theme_button_hover_color: "#1976EB".into(),
-            theme_border_color: "#E2E6ED".into(),
-            theme_control_border_color: "#D8DEE8".into(),
             auto_check_update: true,
             ignored_update_version: String::new(),
             update_check_interval: "daily".into(),
@@ -692,22 +680,6 @@ impl AppConfig {
             "theme_mode = \"{}\"\n",
             escape_toml(&self.theme_mode)
         ));
-        out.push_str(&format!(
-            "theme_button_color = \"{}\"\n",
-            escape_toml(&self.theme_button_color)
-        ));
-        out.push_str(&format!(
-            "theme_button_hover_color = \"{}\"\n",
-            escape_toml(&self.theme_button_hover_color)
-        ));
-        out.push_str(&format!(
-            "theme_border_color = \"{}\"\n",
-            escape_toml(&self.theme_border_color)
-        ));
-        out.push_str(&format!(
-            "theme_control_border_color = \"{}\"\n",
-            escape_toml(&self.theme_control_border_color)
-        ));
         out.push_str(&format!("auto_check_update = {}\n", self.auto_check_update));
         out.push_str(&format!(
             "update_check_interval = \"{}\"\nlast_check_time = {}\nupdate_retry_at = {}\nupdate_failures = {}\n",
@@ -1031,18 +1003,6 @@ impl AppConfig {
                     if matches!(s.as_str(), "light" | "dark" | "system") {
                         cfg.theme_mode = s;
                     }
-                }
-                "theme_button_color" => {
-                    cfg.theme_button_color = normalize_theme_color(val, "#2589FF")
-                }
-                "theme_button_hover_color" => {
-                    cfg.theme_button_hover_color = normalize_theme_color(val, "#1976EB")
-                }
-                "theme_border_color" => {
-                    cfg.theme_border_color = normalize_theme_color(val, "#E2E6ED")
-                }
-                "theme_control_border_color" => {
-                    cfg.theme_control_border_color = normalize_theme_color(val, "#D8DEE8")
                 }
                 "auto_check_update" => {
                     if let Ok(b) = val.parse::<bool>() {
@@ -1552,12 +1512,6 @@ fn unescape_toml(raw: &str) -> String {
     inner.replace("\\\"", "\"").replace("\\\\", "\\")
 }
 
-/// 校验配置中的主题色，坏值回退默认蓝或浅灰，避免手改配置后界面丢失颜色。
-pub fn normalize_theme_color(raw: &str, fallback: &str) -> String {
-    parse_theme_color(&unescape_toml(raw))
-        .map(format_hex_rgb)
-        .unwrap_or_else(|| fallback.into())
-}
 fn format_hex_rgb(c: Rgba) -> String {
     if c.a == 255 {
         format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b)
