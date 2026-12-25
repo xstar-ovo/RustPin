@@ -31,6 +31,7 @@ jobs:
       is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
       exe_name: ${{ steps.meta.outputs.exe_name }}
       zip_name: ${{ steps.meta.outputs.zip_name }}
+      dmg_name: ${{ steps.meta.outputs.dmg_name }}
       artifact_name: ${{ steps.meta.outputs.artifact_name }}
     steps:
       - name: Checkout
@@ -50,12 +51,14 @@ jobs:
             IS_PRE="true"
             EXE_NAME="rustpin-dev.exe"
             ZIP_NAME="RustPin-dev-windows-x64.zip"
+            DMG_NAME="RustPin-dev-macos-arm64.dmg"
             ARTIFACT_NAME="rustpin-dev-windows-x64"
           else
             CHANNEL="release"
             IS_PRE="false"
             EXE_NAME="rustpin.exe"
             ZIP_NAME="RustPin-windows-x64.zip"
+            DMG_NAME="RustPin-macos-arm64.dmg"
             ARTIFACT_NAME="rustpin-release-windows-x64"
           fi
 
@@ -65,6 +68,7 @@ jobs:
             echo "is_prerelease=${IS_PRE}"
             echo "exe_name=${EXE_NAME}"
             echo "zip_name=${ZIP_NAME}"
+            echo "dmg_name=${DMG_NAME}"
             echo "artifact_name=${ARTIFACT_NAME}"
           } >> "$GITHUB_OUTPUT"
 
@@ -90,7 +94,7 @@ jobs:
 
           - **构建时间**：${BUILT_AT}
           - **对应提交**：\`${SHORT_SHA}\` ${SUBJECT}
-          - **产物清单**：\`${EXE_NAME}\`、\`${EXE_NAME}.sha256\`（GitHub 另附 \`${ZIP_NAME}\`）
+          - **产物清单**：\`${EXE_NAME}\`、\`${EXE_NAME}.sha256\`、\`rustpin-macos-arm64\`、\`rustpin-macos-arm64.sha256\`（GitHub 另附 \`${ZIP_NAME}\`、\`${DMG_NAME}\`）
 
           如需稳定版本，请下载 [Latest Release](https://github.com/${GITHUB_REPOSITORY}/releases/latest)。
           EOF
@@ -100,7 +104,7 @@ jobs:
 
           - **构建时间**：${BUILT_AT}
           - **对应提交**：\`${SHORT_SHA}\` ${SUBJECT}
-          - **产物清单**：\`${EXE_NAME}\`、\`${EXE_NAME}.sha256\`（GitHub 另附 \`${ZIP_NAME}\`）
+          - **产物清单**：\`${EXE_NAME}\`、\`${EXE_NAME}.sha256\`、\`rustpin-macos-arm64\`、\`rustpin-macos-arm64.sha256\`（GitHub 另附 \`${ZIP_NAME}\`、\`${DMG_NAME}\`）
           EOF
             fi
           fi
@@ -209,31 +213,69 @@ jobs:
             --repo "${GITHUB_REPOSITORY}" \
             --clobber
 
-  macos-check:
-    name: macOS Check (advisory)
+  build-macos:
+    name: Build macOS arm64 (${{ needs.prepare.outputs.channel }})
     needs: prepare
-    continue-on-error: true
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.release_tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Verify arm64 runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          uname -m
+          test "$(uname -m)" = "arm64"
 
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
 
       - name: Cache Cargo dependencies
         uses: Swatinem/rust-cache@v2
+        with:
+          key: macos-arm64-release
 
-      - name: Check & test cross-platform crates on macOS
+      - name: Build Release binary (macOS arm64)
+        run: cargo build --release --locked --target aarch64-apple-darwin -p rustpin-app
+
+      - name: Package macOS arm64 app & DMG
+        shell: bash
+        run: bash scripts/package-macos.sh "${{ needs.prepare.outputs.channel }}"
+
+      - name: Upload GitHub Actions artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rustpin-macos-arm64
+          path: |
+            dist/${{ needs.prepare.outputs.dmg_name }}
+            dist/${{ needs.prepare.outputs.dmg_name }}.sha256
+            dist/rustpin-macos-arm64
+            dist/rustpin-macos-arm64.sha256
+
+      - name: Upload assets to draft GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
         run: |
-          cargo check -p rustpin-core -p rustpin-platform -p rustpin-capture -p rustpin-stitch -p rustpin-ocr -p rustpin-recorder -p rustpin-app
-          cargo test -p rustpin-core -p rustpin-platform -p rustpin-stitch -p rustpin-ocr -p rustpin-app
+          set -euo pipefail
+          gh release upload "${{ needs.prepare.outputs.tag }}" \
+            "dist/${{ needs.prepare.outputs.dmg_name }}" \
+            "dist/${{ needs.prepare.outputs.dmg_name }}.sha256" \
+            "dist/rustpin-macos-arm64" \
+            "dist/rustpin-macos-arm64.sha256" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --clobber
 
   publish:
     name: Publish Release (${{ needs.prepare.outputs.channel }})
-    needs: [prepare, build-windows]
+    needs: [prepare, build-windows, build-macos]
     runs-on: ubuntu-latest
     steps:
       - name: Publish draft GitHub Release

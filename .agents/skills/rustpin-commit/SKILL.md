@@ -62,7 +62,7 @@ description: >-
 
 - 设置页支持切换自动检查更新频率，并持久化至 config.toml
 - 内置零依赖 SHA-256 校验，下载安装包并校验通过后原子替换重启
-- 发布流水线同步生成并上传 rustpin.exe.sha256 至 GitHub Releases
+- 发布流水线同步生成并上传 `rustpin.exe.sha256`、`RustPin-macos-arm64.dmg` 与 `rustpin-macos-arm64` 校验文件至 GitHub Releases
 ```
 
 ### 优化类提交

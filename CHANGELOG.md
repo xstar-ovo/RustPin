@@ -1,5 +1,17 @@
 # 更新日志
 
+## [v0.5.0-preview.2] - 2026-12-25 — macOS arm64 安装包与跨平台发布流水线
+
+### 工程与构建
+- Release 流水线新增 macOS arm64 构建任务：在 `macos-latest`（Apple Silicon）上编译 `aarch64-apple-darwin`，生成 `RustPin.app`（包含 `.icns` 图标与 `Info.plist`）并打包为可拖拽安装的 DMG（预览版为 `RustPin-dev-macos-arm64.dmg`，正式版为 `RustPin-macos-arm64.dmg`）。
+- 同步上传 `rustpin-macos-arm64` 裸 Mach-O 与 `.sha256`，与现有 macOS 应用内更新校验/替换流程兼容；`publish` 门禁现在会等待 Windows 与 macOS 两端构建均完成后再发布 Release。
+- 新增 `scripts/package-macos.sh`，可在 macOS 上本地生成 `.app`、DMG、校验文件与更新器裸可执行文件。
+- 当前 macOS 安装包尚未进行 Apple Developer ID 签名与公证，首次打开需按 README 指引放行。
+
+### 下载与校验
+- **GitHub Releases**：https://github.com/xstar-ovo/RustPin/releases/tag/v0.5.0-preview.2
+- **发布文件**：`rustpin-dev.exe`（Windows x64 单文件便携预览版）、`rustpin-dev.exe.sha256`、`RustPin-dev-windows-x64.zip`、`RustPin-dev-macos-arm64.dmg` / `.sha256`（macOS Apple Silicon 安装包）、`rustpin-macos-arm64` / `.sha256`（应用内更新用裸可执行文件）
+
 ## [v0.5.0-preview.1] - 2026-12-25 — Slint 设置中心、跨平台迁移与截图体验全面升级
 
 ### 新增功能

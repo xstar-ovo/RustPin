@@ -69,8 +69,8 @@
 - [ ] `rustpin-capture`：实测 macOS 多屏 Retina 缩放、权限拒绝提示与 `draw_cursor` 行为
 
 ### 阶段 5：CI、打包与发布流程
-- [ ] macOS 打包：`.icns`、`.app` Bundle、`.dmg`、`Info.plist` 权限说明、代码签名与公证
-- [ ] `scripts/` 发布脚本与 `CHANGELOG` 同步支持多平台产物与校验文件
+- [~] macOS 打包：`.icns`、`.app` Bundle、`.dmg`、`Info.plist` 权限说明已落地（`scripts/package-macos.sh` 与 Release 流水线自动构建上传）；待配置 Developer ID 代码签名与公证
+- [~] `scripts/` 发布脚本与 `CHANGELOG` 同步支持多平台产物与校验文件：新增 `scripts/package-macos.sh` 与 macOS DMG / 更新器裸文件资产；Windows 仍由 `scripts/package.ps1` 与发布工作流内联脚本负责
 - [ ] 后期扩展 Linux（X11 优先，再评估 Wayland GlobalShortcuts Portal / 窗口吸附降级）
 
 ---
