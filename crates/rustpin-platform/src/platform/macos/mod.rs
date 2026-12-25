@@ -51,6 +51,13 @@ impl ClipboardService for MacosPlatform {
     fn read_content(&self) -> Result<Option<ClipboardContent>, PlatformError> {
         clipboard::read_content()
     }
+
+    fn start_clipboard_listener(&self, _owner: WindowHandle) -> Result<(), PlatformError> {
+        // 后续 macOS 通过 NSPasteboard changeCount 轮询接入。
+        Err(PlatformError::Unsupported("clipboard listener"))
+    }
+
+    fn stop_clipboard_listener(&self, _owner: WindowHandle) {}
 }
 
 impl DialogService for MacosPlatform {
@@ -128,6 +135,20 @@ impl SystemService for MacosPlatform {
 
     fn local_datetime_stamp(&self) -> String {
         unix_utc_stamp()
+    }
+
+    fn local_time_offset_secs(&self) -> i64 {
+        let now = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_secs() as libc::time_t)
+            .unwrap_or(0);
+        let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+        let ok = unsafe { !libc::localtime_r(&now, &mut tm).is_null() };
+        if ok {
+            tm.tm_gmtoff as i64
+        } else {
+            0
+        }
     }
 
     fn default_app_data_dir(&self) -> PathBuf {

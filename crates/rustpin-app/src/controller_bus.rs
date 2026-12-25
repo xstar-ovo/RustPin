@@ -33,10 +33,18 @@ pub(crate) enum ControllerMsg {
     UpdateStateChanged,
     SettingsApply,
     HistoryPin(CapturedFrame),
+    HistoryPinText(String),
+    ArchiveHistory {
+        frame: CapturedFrame,
+        category: crate::history::HistoryCategory,
+        kind: &'static str,
+    },
+    ClipboardUpdated,
     BgUpdateDone {
         started_at: u64,
         check: crate::updater::ReleaseCheck,
     },
+    OpenHistorySettings,
     OpenUpdateSettings,
     CopyTextDone(Result<String, String>),
 }
