@@ -27,26 +27,26 @@ fn asset_url(tag: &str, name: &str) -> String {
     format!("https://{GITHUB_HOST}/{GITHUB_REPO}/releases/download/{tag}/{name}")
 }
 
-#[cfg(target_os = "windows")]
-const ASSET_NAME: &str = "rustpin.exe";
-#[cfg(target_os = "windows")]
-const CHECKSUM_ASSET_NAME: &str = "rustpin.exe.sha256";
-#[cfg(target_os = "macos")]
-const ASSET_NAME: &str = if cfg!(target_arch = "aarch64") {
-    "rustpin-macos-arm64"
-} else {
-    "rustpin-macos-x64"
-};
-#[cfg(target_os = "macos")]
-const CHECKSUM_ASSET_NAME: &str = if cfg!(target_arch = "aarch64") {
-    "rustpin-macos-arm64.sha256"
-} else {
-    "rustpin-macos-x64.sha256"
-};
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
-const ASSET_NAME: &str = "rustpin-linux-x64";
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
-const CHECKSUM_ASSET_NAME: &str = "rustpin-linux-x64.sha256";
+/// 当前平台在 GitHub Release 中对应的更新器资产（裸可执行文件与校验文件）。
+/// 仅 Windows 与 macOS 发布打包产物，其他平台不支持在线更新。
+fn release_assets() -> Option<(&'static str, &'static str)> {
+    #[cfg(target_os = "windows")]
+    {
+        Some(("rustpin.exe", "rustpin.exe.sha256"))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Some(if cfg!(target_arch = "aarch64") {
+            ("rustpin-macos-arm64", "rustpin-macos-arm64.sha256")
+        } else {
+            ("rustpin-macos-x64", "rustpin-macos-x64.sha256")
+        })
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        None
+    }
+}
 const MIN_EXE_SIZE: u64 = 64 * 1024;
 const MAX_EXE_SIZE: u64 = 256 * 1024 * 1024;
 
@@ -276,8 +276,11 @@ fn download_verified(
     dest: &Path,
     progress: &mut dyn FnMut(DownloadProgress),
 ) -> Result<(), String> {
+    let (asset_name, checksum_name) =
+        release_assets().ok_or_else(|| "当前平台暂不支持在线更新".to_string())?;
+
     // 1. 先取校验文件（体积极小），缺失则拒绝更新，杜绝未校验的二进制落盘替换
-    let sum_url = asset_url(tag, CHECKSUM_ASSET_NAME);
+    let sum_url = asset_url(tag, checksum_name);
     let expected = {
         let resp = https_get_url(&sum_url, 10_000)?;
         match resp.status {
@@ -288,7 +291,7 @@ fn download_verified(
     };
 
     // 2. 流式下载并边下边算 SHA-256
-    let exe_url = asset_url(tag, ASSET_NAME);
+    let exe_url = asset_url(tag, asset_name);
     let actual = download_to_file(&exe_url, dest, progress)?;
 
     // 3. 摘要比对（防运营商劫持、CDN 脏缓存、断流残包）
@@ -501,7 +504,8 @@ fn is_valid_binary_header(header: &[u8]) -> bool {
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
-        header.len() >= 4 && &header[..4] == b"\x7FELF"
+        let _ = header;
+        false
     }
 }
 
@@ -544,7 +548,7 @@ fn download_to_file(
     let status = u32::from(resp.status().as_u16());
     match status {
         200 => {}
-        404 => return Err(format!("该版本未提供 {ASSET_NAME} 安装包")),
+        404 => return Err("该版本未提供当前平台的安装包".into()),
         code => return Err(format!("下载失败 HTTP {code}")),
     }
 

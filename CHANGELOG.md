@@ -6,6 +6,7 @@
 - Release 流水线新增 macOS arm64 构建任务：在 `macos-latest`（Apple Silicon）上编译 `aarch64-apple-darwin`，生成 `RustPin.app`（包含 `.icns` 图标与 `Info.plist`）并打包为可拖拽安装的 DMG（预览版为 `RustPin-dev-macos-arm64.dmg`，正式版为 `RustPin-macos-arm64.dmg`）。
 - 同步上传 `rustpin-macos-arm64` 裸 Mach-O 与 `.sha256`，与现有 macOS 应用内更新校验/替换流程兼容；`publish` 门禁现在会等待 Windows 与 macOS 两端构建均完成后再发布 Release。
 - 新增 `scripts/package-macos.sh`，可在 macOS 上本地生成 `.app`、DMG、校验文件与更新器裸可执行文件。
+- 发布与打包仅覆盖 Windows 与 macOS；移除 Linux 更新资产名与未启用的 Linux CI 检查预留。
 - 当前 macOS 安装包尚未进行 Apple Developer ID 签名与公证，首次打开需按 README 指引放行。
 
 ### 下载与校验
