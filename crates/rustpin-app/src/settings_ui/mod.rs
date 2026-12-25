@@ -67,8 +67,9 @@ pub fn is_recording_hotkey() -> bool {
 }
 
 /// 主线程收到 [`crate::controller_bus::ControllerMsg::SettingsApply`] 时调用，应用所有待保存配置。
-pub fn handle_apply_message() {
-    slint_bridge::handle_apply_message();
+/// 返回是否至少应用了一条配置。
+pub fn handle_apply_message() -> bool {
+    slint_bridge::handle_apply_message()
 }
 
 /// 顶部居中 Slint 悬浮提示胶囊请求类型。

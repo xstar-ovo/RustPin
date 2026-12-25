@@ -1159,7 +1159,15 @@ fn dispatch_controller_msg(msg: ControllerMsg) {
         ControllerMsg::UpdateStateChanged => {
             with_controller(AppController::refresh_tray_tooltip);
         }
-        ControllerMsg::SettingsApply => settings_ui::handle_apply_message(),
+        ControllerMsg::SettingsApply => {
+            if settings_ui::handle_apply_message() {
+                with_controller_mut(|c| {
+                    if let Err(err) = c.config.save() {
+                        warn!("failed to persist settings: {err}");
+                    }
+                });
+            }
+        }
         ControllerMsg::HistoryPin(frame) => {
             if let Err(err) = pin::spawn_pin_window(frame) {
                 error!("failed to pin history image: {err}");
