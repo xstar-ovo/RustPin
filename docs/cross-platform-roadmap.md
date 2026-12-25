@@ -41,7 +41,7 @@
   - [x] `hotkey.rs`：`global-hotkey` 全局快捷键注册与键码映射
   - [x] `tray.rs`：`tray-icon` 菜单栏托盘占位
 - [x] 新增 `rustpin-app/src/app_events.rs`，将 `WM_HOTKEY`、`WM_COMMAND`、`WM_OPEN_UPDATE_SETTINGS` 统一收口为平台无关 `AppEvent`
-- [x] `.github/workflows/ci.yml` `macos-check` job 已包含 `rustpin-app`（已静态排查并修复非 Windows 分支 `set_position` 类型错误与 `overlay_host` 缺失 `id` 绑定，待 GitHub Actions `macos-latest` 实际验证）
+- [x] `.github/workflows/macos-ci.yml` 独立 `macos-check` 非阻塞检查已包含 `rustpin-app`（已静态排查并修复非 Windows 分支 `set_position` 类型错误与 `overlay_host` 缺失 `id` 绑定，待 GitHub Actions `macos-latest` 实际验证）
 - [ ] macOS 实机/CI 联调：验证 `rfd` / `tray-icon` / `global-hotkey` 版本与编译，绑定 `muda::Menu` 常驻菜单与 `MenuEvent::receiver()`
 - [ ] macOS 权限引导与提示（屏幕录制、辅助功能、本地通知）
 - [x] 新增 `rustpin-app/src/controller_bus.rs`，将 11 条 `WM_USER` + `PostMessageW` 裸指针消息统一收敛为类型安全的 `ControllerMsg` 队列与可插拔唤醒器；移除 `pin.rs`、`record_ui/worker.rs`、`settings_ui/mod.rs`、`settings_ui/slint_bridge.rs`、`toast.rs` 中的控制器 `HWND`/`WM_USER` 依赖

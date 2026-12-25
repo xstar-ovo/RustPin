@@ -11,7 +11,7 @@ description: >-
 
 在准备新版本发布、生成 `CHANGELOG.md` 或撰写 GitHub Release Notes 时，严格按本流程执行。模板见 [changelog-template.md](./references/changelog-template.md)。
 
-> **CI 与 Release 拆分**（`.github/workflows/ci.yml` 仅做持续集成校验，`.github/workflows/release.yml` 仅由版本标签或手动触发），并通过 **Draft → Build → Publish** 门禁确保只有全部阻塞构建通过后才对外发布。
+> **CI 与 Release 拆分**（`.github/workflows/ci.yml` 仅做 Windows 阻塞式持续集成校验，`.github/workflows/macos-ci.yml` 为独立非阻塞 macOS 检查，`.github/workflows/release.yml` 仅由版本标签或手动触发），并通过 **Draft → Build → Publish** 门禁确保只有全部阻塞构建通过后才对外发布。
 
 ## 1. 版本号、标签与双通道规则
 
@@ -59,7 +59,7 @@ description: >-
 
 ## 4. 预发布发包流程（按标签触发，不污染日常提交）
 
-日常 `git push origin uat` 仅运行 `ci.yml`（Windows 格式、Clippy、单测、编译 smoke check；`macos-check` 在 `uat` 推送与手动 `workflow_dispatch` 时自动运行，PR 仅执行 Windows 门禁），**不会**每次推送都生成 Release。需要发预发布测试包时按以下方式触发：
+日常 `git push origin uat` 仅运行 `ci.yml`（Windows 格式、Clippy、单测、编译 smoke check，全部为阻塞门禁）与独立的 `macos-ci.yml`（非阻塞 macOS 检查，失败或 runner 排队超时不会阻断 `ci.yml` / `CI Gate`），**不会**每次推送都生成 Release。需要发预发布测试包时按以下方式触发：
 
 | 通道                       | 触发方式                         | 标签示例                                                  | 产物文件名                                                    | Actions Artifact              | 是否推送正式版自动更新                    |
 | :------------------------- | :------------------------------- | :-------------------------------------------------------- | :------------------------------------------------------------ | :---------------------------- | :---------------------------------------- |
