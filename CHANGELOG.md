@@ -10,10 +10,11 @@
 
 ### 工程与构建
 - **CI 与文档**：将 macOS 检查拆分为独立的非阻塞工作流 `macos-ci.yml`，即使 macOS runner 排队超时或失败也不再阻断主 CI / `CI Gate`；同步更新发布 Skill 与跨平台路线图说明。
+- **发布流水线精简**：移除 macOS 版本发布任务，Release 流水线仅构建并上传 Windows 便携版、校验文件与压缩包，正式版在 Windows 构建成功后即可自动发布。
 
 ### 下载与校验
 - **GitHub Releases**：https://github.com/xstar-ovo/RustPin/releases/tag/v0.5.4
-- **发布文件**：`rustpin.exe`（Windows x64 单文件便携版）、`rustpin.exe.sha256`、`RustPin-windows-x64.zip`、`RustPin-macos-arm64.dmg` / `.sha256`（macOS Apple Silicon 安装包）、`rustpin-macos-arm64` / `.sha256`（应用内更新用裸可执行文件）
+- **发布文件**：`rustpin.exe`（Windows x64 单文件便携版）、`rustpin.exe.sha256`、`RustPin-windows-x64.zip`
 
 ## [v0.5.3] - 2026-12-25 — 系统代理更新支持与 OCR 界面精简
 

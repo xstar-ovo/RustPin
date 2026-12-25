@@ -43,13 +43,6 @@ RustPin 是一款面向 Windows 的桌面截图工具。按下快捷键即可截
 
 > 如果你的组织要求校验下载文件，可使用 PowerShell 计算 SHA-256：`Get-FileHash .\rustpin.exe -Algorithm SHA256`，结果应与 `rustpin.exe.sha256` 中的哈希一致。
 
-### macOS（Apple Silicon / arm64 预览）
-
-1. 在 GitHub Releases 下载 `RustPin-macos-arm64.dmg`（预发布通道为 `RustPin-dev-macos-arm64.dmg`）及对应的 `.sha256` 文件。
-2. 打开 DMG，将 `RustPin.app` 拖入“应用程序”文件夹。
-3. 当前构建尚未进行 Apple Developer ID 签名与公证；首次打开若被 Gatekeeper 拦截，请前往“系统设置 → 隐私与安全性”点击“仍要打开”，或执行 `xattr -dr com.apple.quarantine /Applications/RustPin.app`。
-4. 应用内自动更新会使用同一发布页的 `rustpin-macos-arm64` 与 `rustpin-macos-arm64.sha256` 资产。
-
 ## 快速上手
 
 ### 1. 截图
@@ -138,16 +131,6 @@ cargo run --release -p rustpin-app
 cargo test --workspace
 cargo build --release
 ```
-
-macOS（Apple Silicon）打包与安装包生成需在 macOS 上执行：
-
-```bash
-rustup target add aarch64-apple-darwin
-cargo build --release --locked --target aarch64-apple-darwin -p rustpin-app
-bash scripts/package-macos.sh release
-```
-
-`scripts/package-macos.sh` 会生成 `RustPin.app`、`dist/RustPin-macos-arm64.dmg`（附 `.sha256`）以及应用内更新所需的 `dist/rustpin-macos-arm64` 与其 `.sha256`。
 
 更多开发约定请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
 

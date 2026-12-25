@@ -24,7 +24,7 @@
 
 ### 下载与校验
 - **GitHub Releases**：https://github.com/xstar-ovo/RustPin/releases/tag/vX.Y.Z
-- **发布文件**：`rustpin.exe`（Windows x64 单文件便携版）、`rustpin.exe.sha256`、`RustPin-macos-arm64.dmg`（macOS Apple Silicon 安装包）、`RustPin-macos-arm64.dmg.sha256`、`rustpin-macos-arm64` 与 `rustpin-macos-arm64.sha256`（SHA-256 校验值；预发布通道对应文件名为 `rustpin-dev.exe` 与 `RustPin-dev-macos-arm64.dmg`）
+- **发布文件**：`rustpin.exe`（Windows x64 单文件便携版）、`rustpin.exe.sha256`、`RustPin-windows-x64.zip`（预发布通道对应文件名为 `rustpin-dev.exe`、`rustpin-dev.exe.sha256`、`RustPin-dev-windows-x64.zip`）
 ```
 
 ---
