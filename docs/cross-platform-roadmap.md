@@ -41,7 +41,7 @@
   - [x] `hotkey.rs`：`global-hotkey` 全局快捷键注册与键码映射
   - [x] `tray.rs`：`tray-icon` 菜单栏托盘占位
 - [x] 新增 `rustpin-app/src/app_events.rs`，将 `WM_HOTKEY`、`WM_COMMAND`、`WM_OPEN_UPDATE_SETTINGS` 统一收口为平台无关 `AppEvent`
-- [~] 非 Windows 分支已完成静态排查并修复 `set_position` 类型错误与 `overlay_host` 缺失 `id` 绑定；独立 `macos-ci.yml` 已移除（当前仅保留 Windows CI 与 Windows Release），待后续恢复 macOS 发布时再接入 CI 与实机验证
+- [~] 非 Windows 分支已完成静态排查并修复 `set_position` 类型错误与 `overlay_host` 缺失 `id` 绑定；当前仅保留 Windows CI 与 Windows Release，macOS arm64 发布改为本机运行 `scripts/release-macos.sh` 构建上传
 - [ ] macOS 实机/CI 联调：验证 `rfd` / `tray-icon` / `global-hotkey` 版本与编译，绑定 `muda::Menu` 常驻菜单与 `MenuEvent::receiver()`
 - [ ] macOS 权限引导与提示（屏幕录制、辅助功能、本地通知）
 - [x] 新增 `rustpin-app/src/controller_bus.rs`，将 11 条 `WM_USER` + `PostMessageW` 裸指针消息统一收敛为类型安全的 `ControllerMsg` 队列与可插拔唤醒器；移除 `pin.rs`、`record_ui/worker.rs`、`settings_ui/mod.rs`、`settings_ui/slint_bridge.rs`、`toast.rs` 中的控制器 `HWND`/`WM_USER` 依赖
@@ -69,8 +69,8 @@
 - [ ] `rustpin-capture`：实测 macOS 多屏 Retina 缩放、权限拒绝提示与 `draw_cursor` 行为
 
 ### 阶段 5：CI、打包与发布流程
-- [~] macOS 打包：`.icns`、`.app` Bundle、`.dmg`、`Info.plist` 权限说明已落地（`scripts/package-macos.sh` 可用于本地打包验证）；当前 Release 流水线仅发布 Windows 产物，待后续恢复 macOS 发布时再接入自动构建与 Developer ID 签名公证
-- [~] `scripts/` 发布脚本与 `CHANGELOG`：`scripts/package-macos.sh` 保留用于本地构建验证，`scripts/package.ps1` 与 `release.yml` 当前仅发布 Windows 便携版、校验文件与压缩包
+- [~] macOS 打包：`.icns`、`.app` Bundle、`.dmg`、`Info.plist` 权限说明已落地（`scripts/package-macos.sh`）；本机用 `scripts/release-macos.sh <tag>` 构建、打包并上传到 GitHub Release，尚未接入 Developer ID 签名公证
+- [~] `scripts/` 发布脚本与 `CHANGELOG`：`scripts/package.ps1` 与 `release.yml` 负责 Windows 便携版、校验文件与压缩包，`scripts/release-macos.sh` 负责 macOS arm64 本机构建上传
 - [ ] 后期扩展 Linux（X11 优先，再评估 Wayland GlobalShortcuts Portal / 窗口吸附降级）
 
 ---

@@ -132,6 +132,14 @@ cargo test --workspace
 cargo build --release
 ```
 
+macOS（Apple Silicon）本机构建需先安装 Xcode Command Line Tools 与 Rust 工具链：
+
+```bash
+cargo build --release --locked --target aarch64-apple-darwin -p rustpin-app
+bash scripts/package-macos.sh release   # 生成 dist/RustPin-macos-arm64.dmg 等产物
+bash scripts/release-macos.sh v0.5.4    # 构建、打包并上传到已有 GitHub Release
+```
+
 更多开发约定请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ---

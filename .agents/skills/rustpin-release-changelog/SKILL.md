@@ -92,7 +92,7 @@ git push origin "v0.5.0-preview.1"
 .\scripts\package.ps1 -Channel dev -SkipChecks
 ```
 
-> macOS 打包脚本 `scripts/package-macos.sh` 保留用于本地构建验证，当前不接入 `release.yml` 发布流水线。
+> macOS arm64 产物由本机执行 `scripts/release-macos.sh <tag>` 构建、打包并上传到已存在的 GitHub Release（`release.yml` 不包含 macOS 构建任务）。
 
 ## 5. 正式发版检查清单（`uat` 直接打标签）
 
