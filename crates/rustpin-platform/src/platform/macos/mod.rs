@@ -22,6 +22,7 @@ use crate::traits::{
     ClipboardContent, ClipboardService, DialogService, DisplayService, Platform, SnapWindow,
     SystemService, WindowHandle, WindowService,
 };
+use crate::APP_IDENTITY;
 
 pub use hotkey::MacosHotKey;
 pub use instance::MacosInstance;
@@ -32,7 +33,7 @@ pub use tray::{
     WM_TRAY_ICON,
 };
 
-const LAUNCH_AGENT_LABEL: &str = "com.rustpin.app";
+const LAUNCH_AGENT_LABEL: &str = "com.xstar-ovo.rustshot";
 
 /// macOS 平台实现类型（零尺寸类型，无运行时分发开销）。
 #[derive(Debug, Default, Clone, Copy)]
@@ -134,9 +135,9 @@ impl SystemService for MacosPlatform {
             return PathBuf::from(home)
                 .join("Library")
                 .join("Application Support")
-                .join("RustPin");
+                .join(APP_IDENTITY);
         }
-        PathBuf::from("RustPinData")
+        PathBuf::from(format!("{APP_IDENTITY}Data"))
     }
 
     fn default_pictures_dir(&self) -> Option<PathBuf> {

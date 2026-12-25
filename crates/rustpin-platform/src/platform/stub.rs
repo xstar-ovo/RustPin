@@ -14,6 +14,7 @@ use crate::traits::{
     ClipboardContent, ClipboardService, DialogService, DisplayService, HotKeyHandle, InstanceLock,
     Platform, SnapWindow, SystemService, TrayHandle, TrayMenuState, WindowHandle, WindowService,
 };
+use crate::APP_IDENTITY;
 
 pub struct StubInstance;
 
@@ -154,13 +155,14 @@ impl SystemService for StubPlatform {
     }
 
     fn default_app_data_dir(&self) -> PathBuf {
+        let dir_name = APP_IDENTITY.to_ascii_lowercase();
         if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
-            return PathBuf::from(xdg).join("rustpin");
+            return PathBuf::from(xdg).join(&dir_name);
         }
         if let Some(home) = std::env::var_os("HOME") {
-            return PathBuf::from(home).join(".config").join("rustpin");
+            return PathBuf::from(home).join(".config").join(&dir_name);
         }
-        PathBuf::from("RustPinData")
+        PathBuf::from(format!("{APP_IDENTITY}Data"))
     }
 
     fn default_pictures_dir(&self) -> Option<PathBuf> {

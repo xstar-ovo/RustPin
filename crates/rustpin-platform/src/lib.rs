@@ -10,6 +10,9 @@ pub mod hotkey_parse;
 mod platform;
 pub mod traits;
 
+/// 应用身份标识，用于隔离数据目录、开机自启、单实例锁等系统级资源。
+pub const APP_IDENTITY: &str = "RustShot";
+
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 

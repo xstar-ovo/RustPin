@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use crate::error::PlatformError;
 use crate::traits::InstanceLock;
+use crate::APP_IDENTITY;
 
 /// 通过 `flock(LOCK_EX | LOCK_NB)` 确保单实例运行，Drop 时关闭文件描述符自动释放锁。
 pub struct MacosInstance {
@@ -44,8 +45,11 @@ fn lock_file_path() -> PathBuf {
         return PathBuf::from(home)
             .join("Library")
             .join("Caches")
-            .join("RustPin")
+            .join(APP_IDENTITY)
             .join("instance.lock");
     }
-    std::env::temp_dir().join("rustpin.instance.lock")
+    std::env::temp_dir().join(format!(
+        "{}.instance.lock",
+        APP_IDENTITY.to_ascii_lowercase()
+    ))
 }

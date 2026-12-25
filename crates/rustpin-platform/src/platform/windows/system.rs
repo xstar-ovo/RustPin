@@ -13,16 +13,18 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 
+use crate::APP_IDENTITY;
+
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const RUN_REG_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-const RUN_VALUE_NAME: &str = "RustPin";
+const RUN_VALUE_NAME: &str = APP_IDENTITY;
 
-/// 默认配置与数据根目录（`%APPDATA%\RustPin`）。
+/// 默认配置与数据根目录（`%APPDATA%\<APP_IDENTITY>`）。
 pub fn default_app_data_dir() -> PathBuf {
     if let Some(appdata) = std::env::var_os("APPDATA") {
-        return PathBuf::from(appdata).join("RustPin");
+        return PathBuf::from(appdata).join(APP_IDENTITY);
     }
-    PathBuf::from("RustPinData")
+    PathBuf::from(format!("{APP_IDENTITY}Data"))
 }
 
 /// 默认系统图片目录（`%USERPROFILE%\Pictures`）。

@@ -1,9 +1,10 @@
-use windows::core::w;
+use windows::core::HSTRING;
 use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
 use windows::Win32::System::Threading::CreateMutexW;
 
 use crate::error::PlatformError;
 use crate::traits::InstanceLock;
+use crate::APP_IDENTITY;
 
 /// 通过 Win32 命名互斥锁确保单实例运行，Drop 时自动释放句柄。
 pub struct SingleInstance {
@@ -15,7 +16,8 @@ unsafe impl Send for SingleInstance {}
 
 impl InstanceLock for SingleInstance {
     fn acquire() -> Result<Self, PlatformError> {
-        let handle = unsafe { CreateMutexW(None, false, w!("Local\\RustPin.SingleInstance"))? };
+        let name = HSTRING::from(format!("Local\\{APP_IDENTITY}.SingleInstance"));
+        let handle = unsafe { CreateMutexW(None, false, &name)? };
         let already_exists = unsafe { GetLastError() } == ERROR_ALREADY_EXISTS;
         if already_exists {
             unsafe {
