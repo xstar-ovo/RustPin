@@ -1,0 +1,39 @@
+name: macOS Advisory CI
+
+# 独立于主 CI 的非阻塞 macOS 检查：
+# 受 macOS arm64 托管 runner 容量影响，排队超时或失败不会影响主 CI / CI Gate 结论。
+on:
+  push:
+    branches: [ uat ]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  macos-check:
+    name: macOS Check & Test (Advisory)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check cross-platform crates on macOS
+        run: |
+          cargo check -p rustpin-core -p rustpin-platform -p rustpin-capture -p rustpin-stitch -p rustpin-ocr -p rustpin-recorder -p rustpin-app
+
+      - name: Run cross-platform unit tests on macOS
+        run: |
+          cargo test -p rustpin-core -p rustpin-platform -p rustpin-stitch -p rustpin-ocr -p rustpin-app
