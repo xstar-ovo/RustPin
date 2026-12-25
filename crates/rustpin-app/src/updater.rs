@@ -468,7 +468,7 @@ fn build_agent(
     follow_redirects: bool,
 ) -> ureq::Agent {
     let max_redirects = if follow_redirects { 10 } else { 0 };
-    ureq::Agent::config_builder()
+    let mut builder = ureq::Agent::config_builder()
         .timeout_connect(Some(connect_timeout))
         .timeout_global(Some(global_timeout))
         .max_redirects(max_redirects)
@@ -480,9 +480,13 @@ fn build_agent(
                 .provider(ureq::tls::TlsProvider::NativeTls)
                 .root_certs(ureq::tls::RootCerts::PlatformVerifier)
                 .build(),
-        )
-        .build()
-        .into()
+        );
+    if let Some(proxy) =
+        rustpin_platform::system_proxy_url().and_then(|url| ureq::Proxy::new(&url).ok())
+    {
+        builder = builder.proxy(Some(proxy));
+    }
+    builder.build().into()
 }
 
 fn is_valid_binary_header(header: &[u8]) -> bool {
