@@ -43,7 +43,7 @@ component PinMenuRow inherits Rectangle {
 
         if root.shortcut != "": Text {
             text: root.shortcut;
-            font-size: 11px;
+            font-size: 12px;
             color: Palette.text-muted;
             vertical-alignment: center;
         }
@@ -72,7 +72,7 @@ component MiniChip inherits Rectangle {
 
     Text {
         text: root.label;
-        font-size: 11px;
+        font-size: 12px;
         color: root.active ? #ffffff : Palette.text-primary;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -245,14 +245,14 @@ export component PinMenuWindow inherits Window {
                             HorizontalLayout {
                                 Text {
                                     text: "不透明度 " + root.opacity-percent + "%";
-                                    font-size: 11px;
+                                    font-size: 12px;
                                     color: Palette.text-muted;
                                     horizontal-stretch: 1;
                                 }
 
                                 Text {
                                     text: "Ctrl+滚轮";
-                                    font-size: 11px;
+                                    font-size: 12px;
                                     color: Palette.text-muted;
                                 }
                             }
