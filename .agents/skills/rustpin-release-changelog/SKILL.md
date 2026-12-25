@@ -20,11 +20,11 @@ description: >-
   - `MINOR`：新增核心功能或重要模块升级（如新工具、热更新、新录屏模式）。
   - `PATCH`：Bug 修复、交互细节与性能微调。
 - 版本号**单一事实源**在根目录 `Cargo.toml` 的 `[workspace.package].version`，7 个子 crate 通过 `version.workspace = true` 自动继承；升级版本后运行一次 `cargo check` 或 `cargo test` 同步刷新 `Cargo.lock`。
-- **双发布通道规则**（全部由 `.github/workflows/release.yml` 驱动）：
-  - **`dev` / 预发布通道（Pre-release）**：标签含 `-` 后缀，推荐格式 **`vX.Y.Z-dev.YYYYMMDD.N`**（如 `v0.4.2-dev.20261223.1`），也兼容 `-beta.N`、`-rc.N`。
-    - 自动标记 `prerelease: true`、`latest: false`，产物命名为 `rustpin-dev.exe`、`rustpin-dev.exe.sha256`、`RustPin-dev-windows-x64.zip`。
+- **双发布通道规则**（全部由 `.github/workflows/release.yml` 驱动，发布标签均从默认分支 `uat` 对应的提交创建）：
+  - **预发布通道（Pre-release）**：标签含 `-` 后缀，推荐格式 **`vX.Y.Z-preview.N`**（如 `v0.5.0-preview.1`），也兼容 `-beta.N`、`-rc.N`、`-dev.YYYYMMDD.N`。
+    - 自动标记 `prerelease: true`、`latest: false`，产物沿用 `rustpin-dev.exe`、`rustpin-dev.exe.sha256`、`RustPin-dev-windows-x64.zip` 命名。
     - **不会**影响正式版用户的 `/releases/latest` 自动更新检查。
-  - **`release` 正式通道（Latest Release）**：纯净标签 **`vX.Y.Z`**。
+  - **正式通道（Latest Release）**：从 `uat` 推送纯净标签 **`vX.Y.Z`**。
     - 自动标记 `prerelease: false`、`latest: true`，产物命名为 `rustpin.exe`、`rustpin.exe.sha256`、`RustPin-windows-x64.zip`。
 
 ## 2. 收集版本变更
@@ -57,23 +57,24 @@ description: >-
   - GitHub Releases：`https://github.com/xstar-ovo/RustPin/releases/tag/vX.Y.Z`
   - 产物清单：`rustpin.exe`（Windows x64 单文件便携版）与 `rustpin.exe.sha256`（SHA-256 校验文件）
 
-## 4. Dev 发包流程（按标签触发，不污染日常提交）
+## 4. 预发布发包流程（按标签触发，不污染日常提交）
 
-日常 `git push origin dev` 仅运行 `ci.yml`（格式、Clippy、单测、编译 smoke check 与 `macos-check`），**不会**每次推送都生成 Release。需要发 `dev` / 预发布测试包时按以下方式触发：
+日常 `git push origin uat` 仅运行 `ci.yml`（格式、Clippy、单测、编译 smoke check 与 `macos-check`），**不会**每次推送都生成 Release。需要发预发布测试包时按以下方式触发：
 
-| 通道                       | 触发方式                    | 标签示例                                                  | 产物文件名                                                    | Actions Artifact              | 是否推送正式版自动更新                    |
-| :------------------------- | :-------------------------- | :-------------------------------------------------------- | :------------------------------------------------------------ | :---------------------------- | :---------------------------------------- |
-| **日常 CI**                | `git push origin dev`       | —                                                         | 仅 7 天 CI 构建产物                                           | `rustpin-ci-windows-x64`      | 否                                        |
-| **dev / beta / rc 预发布** | 推送带 `-` 后缀的标签       | `v0.4.2-dev.20261223.1` / `v0.4.2-beta.1` / `v0.4.2-rc.1` | `rustpin-dev.exe` / `.sha256` / `RustPin-dev-windows-x64.zip` | `rustpin-dev-windows-x64`     | 否（`prerelease: true`、`latest: false`） |
-| **release 正式版**         | 合入 `main` 并推送 `vX.Y.Z` | `v0.4.2`                                                  | `rustpin.exe` / `.sha256` / `RustPin-windows-x64.zip`         | `rustpin-release-windows-x64` | 是（`prerelease: false`、`latest: true`） |
+| 通道                       | 触发方式                         | 标签示例                                                  | 产物文件名                                                    | Actions Artifact              | 是否推送正式版自动更新                    |
+| :------------------------- | :------------------------------- | :-------------------------------------------------------- | :------------------------------------------------------------ | :---------------------------- | :---------------------------------------- |
+| **日常 CI**                | `git push origin uat`            | —                                                         | 仅 7 天 CI 构建产物                                           | `rustpin-ci-windows-x64`      | 否                                        |
+| **预发布（Preview）**      | 在 `uat` 对应提交推送带 `-` 标签 | `v0.5.0-preview.1` / `v0.5.0-beta.1` / `v0.5.0-rc.1`      | `rustpin-dev.exe` / `.sha256` / `RustPin-dev-windows-x64.zip` | `rustpin-dev-windows-x64`     | 否（`prerelease: true`、`latest: false`） |
+| **正式版（Latest）**       | 在 `uat` 对应提交推送 `vX.Y.Z`   | `v0.5.0`                                                  | `rustpin.exe` / `.sha256` / `RustPin-windows-x64.zip`         | `rustpin-release-windows-x64` | 是（`prerelease: false`、`latest: true`） |
 
-### 云端 Dev 发包
+> `dev` 分支仅用于同步上游仓库，不参与日常 CI 发版与标签发布。
+
+### 云端预发布发包
 
 ```powershell
-# 在 dev 分支确认工作区干净且 CI 通过后，打带日期与序号的附注标签并推送
-$date = Get-Date -Format "yyyyMMdd"
-git tag -a "v0.4.2-dev.$date.1" -m "RustPin v0.4.2-dev.$date.1 预览构建"
-git push origin "v0.4.2-dev.$date.1"
+# 在 uat 分支确认工作区干净且 CI 通过后，打附注标签并推送
+git tag -a "v0.5.0-preview.1" -m "RustPin v0.5.0-preview.1 预览构建"
+git push origin "v0.5.0-preview.1"
 ```
 
 > 也可在 GitHub Actions → `Release` 页面手动点击 `Run workflow`，填写已有标签 `release_tag` 重跑构建与发布。
@@ -91,22 +92,20 @@ git push origin "v0.4.2-dev.$date.1"
 .\scripts\package.ps1 -Channel dev -SkipChecks
 ```
 
-## 5. 正式发版检查清单（`dev` → `release/*` → `main` → 回流 `dev`）
+## 5. 正式发版检查清单（`uat` 直接打标签）
 
 执行发版时按顺序逐项确认：
 
-1. **从 `dev` 创建发版分支**：
-   `git checkout dev`、`git pull origin dev`，再切出 `git checkout -b release/vX.Y.Z`。
+1. **确认 `uat` 分支基线**：
+   `git checkout uat`、`git pull origin uat`；`dev` 仅用于同步上游，不参与发版。
 2. **更新版本号与文档**：
    - 修改根 `Cargo.toml` 的 `[workspace.package].version` 并同步 `Cargo.lock`。
    - 更新 `CHANGELOG.md`（若项目维护该文件），并核对 `README.md` 中的版本或新功能说明。
 3. **全量验证通过**：工作区干净，且 `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace` 全部通过。
-4. **提交发版 Commit 并推送发版分支**：
-   - 使用 `chore(release): 发布 RustPin vX.Y.Z <核心主题>` 提交，并推送 `git push -u origin release/vX.Y.Z`。
-5. **合入 `main` 并打附注标签触发双发**：
-   - 将 `release/vX.Y.Z` 合入 `main`（可通过向 `main` 提 PR 过门禁，或本地 `git merge --no-ff release/vX.Y.Z`）：
-   - 在 `main` 上创建附注标签（Annotated Tag）：`git tag -a vX.Y.Z -m "RustPin vX.Y.Z: <摘要>"`
-   - 推送触发云端构建与双发：`git push origin main` 与 `git push origin vX.Y.Z`
-6. **发布后核验**：确认 GitHub Actions `Release` 流水线中 `prepare` → `build-windows` → `publish` 均成功，且发布附件包含 `rustpin.exe` 与 `rustpin.exe.sha256`。
-7. **将 `main` 回流至 `dev`（发版后必做）**：
-   `git checkout dev` → `git pull origin dev` → `git merge main` → `git push origin dev`，确保下一轮开发基于已发布代码线继续推进。
+4. **提交发版 Commit 并推送 `uat`**：
+   - 使用 `发布：RustPin vX.Y.Z <核心主题>`（或 `chore(release): 发布 RustPin vX.Y.Z <核心主题>`）提交，并推送 `git push origin uat`。
+5. **打附注标签并推送触发发布**：
+   - 在 `uat` 当前提交创建附注标签（Annotated Tag）：`git tag -a vX.Y.Z -m "RustPin vX.Y.Z: <摘要>"`
+   - 推送标签：`git push origin vX.Y.Z`
+   - 预发布场景使用带 `-` 的后缀标签，例如 `v0.5.0-preview.1`。
+6. **发布后核验**：确认 GitHub Actions `Release` 流水线中 `prepare` → `build-windows` → `publish` 均成功，且发布附件包含 `rustpin.exe` 与 `rustpin.exe.sha256`（预发布为 `rustpin-dev.exe` 与 `rustpin-dev.exe.sha256`）。

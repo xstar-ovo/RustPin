@@ -4,15 +4,14 @@
 
 RustPin 是一款面向 Windows 10/11 的 **极致轻量单文件（~1 MB 级）、零外部重型运行时、原生 Win32/DXGI/DirectWrite** 桌面截图、矢量标注、贴图、多引擎 OCR、双向长截图与区域录屏工具。
 
-本项目采用 **`dev` 作为默认集成分支、`main` 作为稳定发布分支、`release/*` 负责发版准备** 的双分支协作模型。为降低沟通与评审成本，请在提交 Issue 或 Pull Request 前阅读本指南。
+本项目采用 **`uat` 作为默认集成分支与发布基准、`dev` 仅用于同步上游仓库** 的分支协作模型。为降低沟通与评审成本，请在提交 Issue 或 Pull Request 前阅读本指南。
 
 ---
 
 ## 一、分支模型与发布流转
 
-- `dev`：默认分支，也是日常开发与外部 PR 的统一集成分支
-- `main`：稳定发布分支，仅接受发版准备分支（`release/*`）、紧急修复（`hotfix/*`）或维护者从 `dev` 发起的发布同步
-- `release/*`：发版准备分支（如 `release/v0.4.0`），供维护者使用
+- `uat`：默认分支，也是日常开发、外部 PR 的统一集成分支与版本发布基准
+- `dev`：仅用于同步上游仓库代码，不接受功能或修复 PR，也不作为发版分支
 - 外部贡献者推荐工作分支命名：
   - `fix/<主题>`：Bug 修复（例如 `fix/stitch-scroll-ghosting`）
   - `feat/<主题>`：新功能或体验增强（例如 `feat/canvas-callout-tool`）
@@ -23,7 +22,8 @@ RustPin 是一款面向 Windows 10/11 的 **极致轻量单文件（~1 MB 级）
 完整分支流转如下：
 
 ```text
-feat/* / fix/* -> dev -> release/vX.Y.Z -> main -> tag(vX.Y.Z) -> 回流 dev
+feat/* / fix/* -> uat -> tag(vX.Y.Z)
+upstream/dev -> dev ->（按需合并）-> uat
 ```
 
 ---
@@ -60,19 +60,19 @@ feat/* / fix/* -> dev -> release/vX.Y.Z -> main -> tag(vX.Y.Z) -> 回流 dev
 
 ### 1. 标准提交流程
 
-无论是 Bug 修复还是功能新增，**外部贡献者请统一向 `dev` 分支发起 Pull Request**：
+无论是 Bug 修复还是功能新增，**外部贡献者请统一向 `uat` 分支发起 Pull Request**：
 
 1. Fork 本仓库。
-2. 同步上游最新 `dev` 分支，并基于 `dev` 创建独立工作分支（如 `fix/xxx`、`feat/xxx`）：
+2. 同步最新 `uat` 分支，并基于 `uat` 创建独立工作分支（如 `fix/xxx`、`feat/xxx`）：
    ```bash
-   git fetch upstream dev
-   git checkout -b fix/your-topic upstream/dev
+   git fetch upstream uat
+   git checkout -b fix/your-topic upstream/uat
    ```
 3. 完成代码修改、补充单元测试，并运行本地全量校验（见下文）。
-4. 推送到你的 Fork 仓库，向本仓库的 **`dev`** 分支发起 Pull Request。
+4. 推送到你的 Fork 仓库，向本仓库的 **`uat`** 分支发起 Pull Request。
 5. 完整填写 PR 模板（`.github/pull_request_template.md`），并在描述中关联对应 Issue（例如 `Fixes #123`）。
 
-> 仓库内置 `PR Check` 门禁：若误将外部 PR 指向 `main`，校验将自动阻断并提示切换目标分支为 `dev`。
+> 仓库内置 `PR Check` 门禁：若误将 PR 指向 `dev`，校验将自动阻断并提示切换目标分支为 `uat`。
 
 ### 2. Pull Request 核心要求
 
@@ -210,37 +210,38 @@ cargo build --release
 
 ### PR 合并策略
 
-合入 `dev` 的 PR 建议采用 **Merge commit**（或清晰整理后的单提交 Squash），确保被审阅的 PR 记录、关联 Issue 与回滚边界清晰可追溯。
+合入 `uat` 的 PR 建议采用 **Merge commit**（或清晰整理后的单提交 Squash），确保被审阅的 PR 记录、关联 Issue 与回滚边界清晰可追溯。
 
-### 发版流程（`dev` → `release/*` → `main` → 回流 `dev`）
+### 上游同步规范
 
-1. **从 `dev` 创建发版分支**：
+`dev` 分支仅用于同步上游仓库 `dev` 分支，不做功能开发，也不直接发布：
+
+```bash
+git checkout dev
+git fetch upstream dev
+git merge --ff-only upstream/dev
+git push origin dev
+```
+
+需要将上游更新带入主线时，再将 `dev` 合并至 `uat`。
+
+### 发版流程（`uat` 直接打标签）
+
+1. **在 `uat` 完成发版准备**：
    ```bash
-   git checkout dev
-   git pull origin dev
-   git checkout -b release/v0.4.0
-   git push -u origin release/v0.4.0
+   git checkout uat
+   git pull origin uat
    ```
-2. **在 `release/*` 分支完成发版准备**：
    - 更新根 `Cargo.toml` 的 `[workspace.package].version` 并运行 `cargo test --workspace` 同步 `Cargo.lock`。
-   - 核对 `README.md` / 更新日志并提交 `chore(release): 发布 RustPin v0.4.0 <核心主题>`。
+   - 更新 `CHANGELOG.md` 并提交 `chore(release): 发布 RustPin vX.Y.Z <核心主题>`。
    - 确认 CI 全部通过且单文件便携版真机回归无误。
-3. **合入 `main` 并打附注标签触发 GitHub 发布**：
+2. **推送 `uat` 并打附注标签触发 GitHub 发布**：
    ```bash
-   git checkout main
-   git pull origin main
-   git merge --no-ff release/v0.4.0
-   git push origin main
-   git tag -a v0.4.0 -m "RustPin v0.4.0: <版本核心摘要>"
-   git push origin v0.4.0
+   git push origin uat
+   git tag -a vX.Y.Z -m "RustPin vX.Y.Z: <版本核心摘要>"
+   git push origin vX.Y.Z
    ```
-4. **将 `main` 回流到 `dev`（发版后必做）**：
-   ```bash
-   git checkout dev
-   git pull origin dev
-   git merge main
-   git push origin dev
-   ```
+   - 预发布版本使用带 `-` 后缀的标签（如 `vX.Y.Z-preview.1`），不会推送至正式版自动更新通道。
 
 ---
 
