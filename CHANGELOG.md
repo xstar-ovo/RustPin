@@ -1,5 +1,20 @@
 # 更新日志
 
+## [v0.5.4] - 2026-12-25 — 界面文字可读性提升与托盘主题修复
+
+### 优化与性能
+- **界面文字与主题可读性提升**：调整主题辅助文字色值并提高对比度，将界面正文标签字重由半粗体调整为中等字重；统一通用组件、录屏/长截图工具条、提示浮窗顶栏、贴图菜单、OCR、历史窗口与设置页的小字号至 12/13px，减轻文字过粗与偏小带来的阅读负担。
+
+### 问题修复
+- **托盘菜单跟随系统主题**：修正 Windows uxtheme 中“跟随系统”模式的映射值，使托盘菜单在跟随系统模式下按系统浅色/深色正确渲染，并补充模式映射单元测试。
+
+### 工程与构建
+- **CI 与文档**：将 macOS 检查拆分为独立的非阻塞工作流 `macos-ci.yml`，即使 macOS runner 排队超时或失败也不再阻断主 CI / `CI Gate`；同步更新发布 Skill 与跨平台路线图说明。
+
+### 下载与校验
+- **GitHub Releases**：https://github.com/xstar-ovo/RustPin/releases/tag/v0.5.4
+- **发布文件**：`rustpin.exe`（Windows x64 单文件便携版）、`rustpin.exe.sha256`、`RustPin-windows-x64.zip`、`RustPin-macos-arm64.dmg` / `.sha256`（macOS Apple Silicon 安装包）、`rustpin-macos-arm64` / `.sha256`（应用内更新用裸可执行文件）
+
 ## [v0.5.3] - 2026-12-25 — 系统代理更新支持与 OCR 界面精简
 
 ### 新增功能
