@@ -149,6 +149,10 @@ impl SystemService for WindowsPlatform {
         system::system_prefers_dark()
     }
 
+    fn system_proxy_url(&self) -> Option<String> {
+        system::system_proxy_url()
+    }
+
     fn apply_native_theme(&self, dark: Option<bool>) {
         tray::apply_native_theme(dark);
     }

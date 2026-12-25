@@ -159,6 +159,15 @@ impl SystemService for MacosPlatform {
             .unwrap_or(false)
     }
 
+    fn system_proxy_url(&self) -> Option<String> {
+        let output = Command::new("scutil").arg("--proxy").output().ok()?;
+        output
+            .status
+            .success()
+            .then(|| parse_scutil_proxy(&String::from_utf8_lossy(&output.stdout)))
+            .flatten()
+    }
+
     fn set_auto_start(&self, enabled: bool) -> std::io::Result<()> {
         let Some(home) = std::env::var_os("HOME") else {
             return Err(std::io::Error::new(
@@ -231,6 +240,38 @@ impl SystemService for MacosPlatform {
         // macOS WindowServer 未提供与 DwmFlush 等价的同步阻塞接口，短休眠一帧等待合成提交。
         std::thread::sleep(std::time::Duration::from_millis(16));
     }
+}
+
+fn parse_scutil_proxy(output: &str) -> Option<String> {
+    let mut https_enabled = false;
+    let mut https_host = None;
+    let mut https_port = None;
+    let mut http_enabled = false;
+    let mut http_host = None;
+    let mut http_port = None;
+    for line in output.lines() {
+        let Some((key, value)) = line.split_once(':') else {
+            continue;
+        };
+        let value = value.trim();
+        match key.trim() {
+            "HTTPSEnable" => https_enabled = value == "1",
+            "HTTPSProxy" => https_host = Some(value),
+            "HTTPSPort" => https_port = Some(value),
+            "HTTPEnable" => http_enabled = value == "1",
+            "HTTPProxy" => http_host = Some(value),
+            "HTTPPort" => http_port = Some(value),
+            _ => {}
+        }
+    }
+    let (host, port) = if https_enabled {
+        (https_host?, https_port?)
+    } else if http_enabled {
+        (http_host?, http_port?)
+    } else {
+        return None;
+    };
+    (!host.is_empty() && !port.is_empty()).then(|| format!("http://{host}:{port}"))
 }
 
 impl Platform for MacosPlatform {

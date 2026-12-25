@@ -146,6 +146,10 @@ pub trait SystemService {
     fn default_app_data_dir(&self) -> PathBuf;
     fn default_pictures_dir(&self) -> Option<PathBuf>;
     fn system_prefers_dark(&self) -> bool;
+    /// 当前系统代理的 HTTP(S) 代理地址（形如 `http://127.0.0.1:7890`），未启用时返回 `None`。
+    fn system_proxy_url(&self) -> Option<String> {
+        None
+    }
     /// 将应用主题同步到系统原生控件：`None` 跟随系统，`Some(true)` 深色，`Some(false)` 浅色。
     fn apply_native_theme(&self, _dark: Option<bool>) {}
     fn set_auto_start(&self, enabled: bool) -> std::io::Result<()>;

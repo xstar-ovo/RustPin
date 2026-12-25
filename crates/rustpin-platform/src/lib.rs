@@ -274,6 +274,12 @@ pub fn system_prefers_dark() -> bool {
     native().system_prefers_dark()
 }
 
+/// 获取操作系统当前启用的 HTTP(S) 代理地址；未启用时返回 `None`。
+#[inline]
+pub fn system_proxy_url() -> Option<String> {
+    native().system_proxy_url()
+}
+
 #[inline]
 pub fn apply_native_theme(dark: Option<bool>) {
     native().apply_native_theme(dark);

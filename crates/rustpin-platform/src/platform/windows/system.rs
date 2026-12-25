@@ -11,7 +11,9 @@ use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Storage::FileSystem::{
     MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
 };
-use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
+use windows::Win32::System::Registry::{
+    RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RRF_RT_REG_SZ,
+};
 
 use crate::APP_IDENTITY;
 
@@ -50,6 +52,79 @@ pub fn system_prefers_dark() -> bool {
         )
     };
     status.is_ok() && value == 0
+}
+
+/// 读取 Windows 当前用户的系统代理配置（`Internet Settings` 注册表项）。
+/// 仅支持手动配置的 HTTP/HTTPS 代理；PAC 自动配置脚本不在此解析范围内。
+pub fn system_proxy_url() -> Option<String> {
+    let mut enabled: u32 = 0;
+    let mut size: u32 = std::mem::size_of::<u32>() as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"),
+            w!("ProxyEnable"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&mut enabled as *mut u32).cast()),
+            Some(&mut size),
+        )
+    };
+    if status.is_err() || enabled == 0 {
+        return None;
+    }
+
+    let mut buffer = [0u16; 512];
+    let mut size = (buffer.len() * 2) as u32;
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings"),
+            w!("ProxyServer"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buffer.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+    };
+    if status.is_err() {
+        return None;
+    }
+    let len = (size as usize / 2).saturating_sub(1).min(buffer.len());
+    parse_proxy_server(&String::from_utf16_lossy(&buffer[..len]))
+}
+
+fn parse_proxy_server(server: &str) -> Option<String> {
+    let server = server.trim();
+    let candidate = if server.contains('=') {
+        let mut http = None;
+        let mut https = None;
+        for part in server.split(';') {
+            let Some((key, value)) = part.split_once('=') else {
+                continue;
+            };
+            let value = value.trim();
+            if value.is_empty() {
+                continue;
+            }
+            match key.trim().to_ascii_lowercase().as_str() {
+                "https" => https = Some(value),
+                "http" => http = Some(value),
+                _ => {}
+            }
+        }
+        https.or(http)?
+    } else {
+        server
+    };
+    if candidate.is_empty() {
+        return None;
+    }
+    Some(if candidate.contains("://") {
+        candidate.to_string()
+    } else {
+        format!("http://{candidate}")
+    })
 }
 
 /// 同步当前用户开机自启注册表项。
@@ -125,4 +200,23 @@ pub fn atomic_write_file(path: &Path, data: &[u8]) -> std::io::Result<()> {
 /// 调用 `DwmFlush` 等待 DWM 完成当前帧合成，确保隐藏浮层后再抓屏无残影。
 pub fn wait_compositor_frame() {
     let _ = unsafe { DwmFlush() };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_proxy_server;
+
+    #[test]
+    fn parses_system_proxy_variants() {
+        assert_eq!(
+            parse_proxy_server("127.0.0.1:7890").as_deref(),
+            Some("http://127.0.0.1:7890")
+        );
+        assert_eq!(
+            parse_proxy_server("http=127.0.0.1:7890;https=127.0.0.1:7891;ftp=127.0.0.1:21")
+                .as_deref(),
+            Some("http://127.0.0.1:7891")
+        );
+        assert_eq!(parse_proxy_server("   "), None);
+    }
 }
