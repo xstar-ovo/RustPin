@@ -141,14 +141,33 @@ fn cgimage_to_bgra(image: &CGImage) -> Result<(u32, u32, Vec<u8>), CaptureError>
     Ok((width as u32, height as u32, bgra))
 }
 
-fn capture_display(display_id: u32, pixel_w: u32, pixel_h: u32) -> Result<Vec<u8>, CaptureError> {
+fn capture_display(
+    display_id: u32,
+    pixel_w: u32,
+    pixel_h: u32,
+    exclude_self: bool,
+) -> Result<Vec<u8>, CaptureError> {
     let content = shareable_content()?;
     let displays = unsafe { content.displays() };
     let display = displays
         .iter()
         .find(|d| unsafe { d.displayID() } == display_id)
         .ok_or_else(|| CaptureError::Macos(format!("display {display_id} not found")))?;
-    let excluded = NSArray::<SCWindow>::new();
+    let excluded = if exclude_self {
+        let pid = std::process::id() as i32;
+        let own_windows: Vec<Retained<SCWindow>> = unsafe { content.windows() }
+            .to_vec()
+            .into_iter()
+            .filter(|window| {
+                unsafe { window.owningApplication() }
+                    .map(|app| unsafe { app.processID() } == pid)
+                    .unwrap_or(false)
+            })
+            .collect();
+        NSArray::from_retained_slice(&own_windows)
+    } else {
+        NSArray::<SCWindow>::new()
+    };
     let filter = unsafe {
         SCContentFilter::initWithDisplay_excludingWindows(
             SCContentFilter::alloc(),
@@ -209,7 +228,11 @@ fn intersect(a: PhysicalRect, b: PhysicalRect) -> Option<PhysicalRect> {
 }
 
 /// 采集 `target` 覆盖的所有显示器并裁剪拼接进 BGRA 缓冲区。
-fn capture_into_buffer(target: PhysicalRect, dst: &mut Vec<u8>) -> Result<(), CaptureError> {
+fn capture_into_buffer(
+    target: PhysicalRect,
+    dst: &mut Vec<u8>,
+    exclude_self: bool,
+) -> Result<(), CaptureError> {
     let needed = (target.width as usize)
         .checked_mul(target.height as usize)
         .and_then(|n| n.checked_mul(4))
@@ -223,7 +246,7 @@ fn capture_into_buffer(target: PhysicalRect, dst: &mut Vec<u8>) -> Result<(), Ca
             continue;
         };
         captured_any = true;
-        let src = capture_display(display.id, display.pixel_w, display.pixel_h)?;
+        let src = capture_display(display.id, display.pixel_w, display.pixel_h, exclude_self)?;
         let src_w = display.pixel_w as usize;
         let src_h = display.pixel_h as usize;
         if src.len() != src_w * src_h * 4 {
@@ -270,11 +293,22 @@ fn capture_into_buffer(target: PhysicalRect, dst: &mut Vec<u8>) -> Result<(), Ca
 }
 
 pub fn capture_region(bounds: PhysicalRect) -> Result<CapturedFrame, CaptureError> {
+    capture_region_with_options(bounds, false)
+}
+
+pub fn capture_region_excluding_self(bounds: PhysicalRect) -> Result<CapturedFrame, CaptureError> {
+    capture_region_with_options(bounds, true)
+}
+
+fn capture_region_with_options(
+    bounds: PhysicalRect,
+    exclude_self: bool,
+) -> Result<CapturedFrame, CaptureError> {
     if bounds.width == 0 || bounds.height == 0 {
         return Err(CaptureError::InvalidRegion);
     }
     let mut bgra = Vec::new();
-    capture_into_buffer(bounds, &mut bgra)?;
+    capture_into_buffer(bounds, &mut bgra, exclude_self)?;
     Ok(CapturedFrame { bounds, bgra })
 }
 
@@ -325,7 +359,7 @@ impl MacosRecorder {
                 continue;
             };
             captured_any = true;
-            let src = capture_display(display.id, display.pixel_w, display.pixel_h)?;
+            let src = capture_display(display.id, display.pixel_w, display.pixel_h, false)?;
             let src_w = display.pixel_w as usize;
             let src_h = display.pixel_h as usize;
             let dst_w = self.bounds.width as usize;

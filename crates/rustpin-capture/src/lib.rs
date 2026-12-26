@@ -213,6 +213,23 @@ pub fn capture_desktop(monitors: &[MonitorInfo]) -> Result<CapturedFrame, Captur
     Ok(frame)
 }
 
+/// 抓取完整虚拟桌面，并在 macOS 上通过 SCContentFilter 排除本进程窗口（供蒙层刷新无闪烁重抓）。
+pub fn capture_desktop_excluding_self(
+    monitors: &[MonitorInfo],
+) -> Result<CapturedFrame, CaptureError> {
+    let bounds = virtual_bounds(monitors).ok_or(CaptureError::NoMonitors)?;
+    #[cfg(target_os = "macos")]
+    let frame = macos::capture_region_excluding_self(bounds)?;
+    #[cfg(not(target_os = "macos"))]
+    let frame = capture_region(bounds)?;
+    debug!(
+        width = frame.width(),
+        height = frame.height(),
+        "captured desktop excluding self"
+    );
+    Ok(frame)
+}
+
 /// 按物理像素矩形抓取屏幕区域（单屏直采，跨屏自动裁剪拼接）。
 pub fn capture_region(bounds: PhysicalRect) -> Result<CapturedFrame, CaptureError> {
     if bounds.width == 0 || bounds.height == 0 {

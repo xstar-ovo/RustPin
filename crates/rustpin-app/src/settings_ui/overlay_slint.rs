@@ -354,22 +354,29 @@ fn refresh_overlay_desktop_once(id: u64) {
     let Some((shared, monitors, weaks)) = info else {
         return;
     };
-    for w in &weaks {
-        if let Some(win) = w.upgrade() {
-            let _ = win.hide();
+    #[cfg(target_os = "macos")]
+    let captured = rustpin_capture::capture_desktop_excluding_self(&monitors);
+    #[cfg(not(target_os = "macos"))]
+    let captured = {
+        for w in &weaks {
+            if let Some(win) = w.upgrade() {
+                let _ = win.hide();
+            }
         }
-    }
-    rustpin_platform::wait_compositor_frame();
-    if let Ok(frame) = rustpin_capture::capture_desktop(&monitors) {
+        rustpin_platform::wait_compositor_frame();
+        let frame = rustpin_capture::capture_desktop(&monitors);
+        for w in &weaks {
+            if let Some(win) = w.upgrade() {
+                let _ = win.show();
+            }
+        }
+        frame
+    };
+    if let Ok(frame) = captured {
         if let Ok(mut guard) = shared.lock() {
             if guard.id == id && !guard.is_finished() {
                 guard.apply_refreshed_snapshot(frame);
             }
-        }
-    }
-    for w in &weaks {
-        if let Some(win) = w.upgrade() {
-            let _ = win.show();
         }
     }
     sync_overlay_windows(id);
