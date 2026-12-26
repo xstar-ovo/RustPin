@@ -20,7 +20,7 @@ use objc2_foundation::{NSArray, NSError};
 use objc2_screen_capture_kit::{
     SCContentFilter, SCScreenshotManager, SCShareableContent, SCStreamConfiguration, SCWindow,
 };
-use rustpin_core::{CapturedFrame, PhysicalRect};
+use rustpin_core::{layout_displays, CapturedFrame, DisplayGeometry, PhysicalRect};
 use tracing::debug;
 
 use crate::error::CaptureError;
@@ -39,32 +39,43 @@ struct MacDisplay {
 fn list_displays() -> Result<Vec<MacDisplay>, CaptureError> {
     let ids = CGDisplay::active_displays()
         .map_err(|e| CaptureError::Macos(format!("CGGetActiveDisplayList failed: {e}")))?;
-    let mut out = Vec::with_capacity(ids.len());
+    let main_id = CGDisplay::main().id;
+    let mut raw = Vec::with_capacity(ids.len());
     for id in ids {
         let display = CGDisplay::new(id);
         let bounds = display.bounds();
-        let points_w = bounds.size.width;
-        let points_h = bounds.size.height;
+        let point_width = bounds.size.width;
+        let point_height = bounds.size.height;
         let pixel_w = display.pixels_wide();
         let pixel_h = display.pixels_high();
-        if points_w <= 0.0 || points_h <= 0.0 || pixel_w == 0 || pixel_h == 0 {
+        if point_width <= 0.0 || point_height <= 0.0 || pixel_w == 0 || pixel_h == 0 {
             continue;
         }
-        let scale = (pixel_w as f64 / points_w).max(1.0);
-        let physical = PhysicalRect::new(
-            (bounds.origin.x * scale).round() as i32,
-            (bounds.origin.y * scale).round() as i32,
-            (points_w * scale).round().max(1.0) as u32,
-            (points_h * scale).round().max(1.0) as u32,
-        );
-        out.push(MacDisplay {
+        raw.push((
             id,
-            bounds: physical,
-            pixel_w: pixel_w as u32,
-            pixel_h: pixel_h as u32,
-        });
+            DisplayGeometry {
+                point_x: bounds.origin.x,
+                point_y: bounds.origin.y,
+                point_width,
+                point_height,
+                pixel_width: pixel_w as u32,
+                pixel_height: pixel_h as u32,
+                is_primary: id == main_id,
+            },
+        ));
     }
-    Ok(out)
+    let geoms: Vec<DisplayGeometry> = raw.iter().map(|(_, g)| *g).collect();
+    let physical = layout_displays(&geoms);
+    Ok(raw
+        .into_iter()
+        .zip(physical)
+        .map(|((id, geom), bounds)| MacDisplay {
+            id,
+            bounds,
+            pixel_w: geom.pixel_width,
+            pixel_h: geom.pixel_height,
+        })
+        .collect())
 }
 
 fn error_string(err: &NSError) -> String {

@@ -3,39 +3,55 @@
 use core_graphics::display::CGDisplay;
 use core_graphics::event::CGEvent;
 use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
-use rustpin_core::{MonitorInfo, PhysicalRect};
+use rustpin_core::{
+    display_index_at, layout_displays, map_display_point, DisplayGeometry, MonitorInfo,
+};
 
 use crate::error::PlatformError;
 
-pub fn enumerate_monitors() -> Result<Vec<MonitorInfo>, PlatformError> {
-    let ids = CGDisplay::active_displays()
-        .map_err(|e| PlatformError::Native(format!("CGGetActiveDisplayList failed: {e}")))?;
+fn raw_displays() -> Vec<(u32, DisplayGeometry)> {
+    let ids = CGDisplay::active_displays().unwrap_or_else(|_| vec![CGDisplay::main().id]);
     let main_id = CGDisplay::main().id;
-    let mut monitors = Vec::with_capacity(ids.len());
+    let mut out = Vec::with_capacity(ids.len());
     for id in ids {
         let display = CGDisplay::new(id);
         let bounds = display.bounds();
-        let points_w = bounds.size.width;
-        let points_h = bounds.size.height;
-        let pixels_w = display.pixels_wide();
-        let pixels_h = display.pixels_high();
-        if points_w <= 0.0 || points_h <= 0.0 || pixels_w == 0 || pixels_h == 0 {
+        let point_width = bounds.size.width;
+        let point_height = bounds.size.height;
+        let pixel_width = display.pixels_wide();
+        let pixel_height = display.pixels_high();
+        if point_width <= 0.0 || point_height <= 0.0 || pixel_width == 0 || pixel_height == 0 {
             continue;
         }
-        let scale = (pixels_w as f64 / points_w).max(1.0);
-        let physical_w = (points_w * scale).round().max(1.0) as u32;
-        let physical_h = (points_h * scale).round().max(1.0) as u32;
+        out.push((
+            id,
+            DisplayGeometry {
+                point_x: bounds.origin.x,
+                point_y: bounds.origin.y,
+                point_width,
+                point_height,
+                pixel_width: pixel_width as u32,
+                pixel_height: pixel_height as u32,
+                is_primary: id == main_id,
+            },
+        ));
+    }
+    out
+}
+
+pub fn enumerate_monitors() -> Result<Vec<MonitorInfo>, PlatformError> {
+    let raw = raw_displays();
+    let geoms: Vec<DisplayGeometry> = raw.iter().map(|(_, g)| *g).collect();
+    let bounds = layout_displays(&geoms);
+    let mut monitors = Vec::with_capacity(raw.len());
+    for ((id, geom), physical) in raw.iter().zip(bounds) {
+        let scale = (geom.pixel_width as f64 / geom.point_width.max(1.0)).max(1.0);
         monitors.push(MonitorInfo {
             id: 0,
             name: format!("Display {id}"),
-            bounds: PhysicalRect::new(
-                (bounds.origin.x * scale).round() as i32,
-                (bounds.origin.y * scale).round() as i32,
-                physical_w,
-                physical_h,
-            ),
+            bounds: physical,
             dpi: (scale * 96.0).round() as u32,
-            is_primary: id == main_id,
+            is_primary: geom.is_primary,
         });
     }
     monitors.sort_by_key(|m| (!m.is_primary, m.bounds.x, m.bounds.y));
@@ -47,44 +63,16 @@ pub fn enumerate_monitors() -> Result<Vec<MonitorInfo>, PlatformError> {
 
 /// 将 CoreGraphics 全局逻辑坐标换算为与 `enumerate_monitors` 一致的物理像素坐标。
 pub fn point_to_physical(x: f64, y: f64) -> (f64, f64) {
-    let displays = match CGDisplay::active_displays() {
-        Ok(ids) => ids,
-        Err(_) => vec![CGDisplay::main().id],
-    };
-    for id in displays {
-        let display = CGDisplay::new(id);
-        let bounds = display.bounds();
-        if x >= bounds.origin.x
-            && x < bounds.origin.x + bounds.size.width
-            && y >= bounds.origin.y
-            && y < bounds.origin.y + bounds.size.height
-        {
-            let scale_x = if bounds.size.width > 0.0 {
-                display.pixels_wide() as f64 / bounds.size.width
-            } else {
-                1.0
-            };
-            let scale_y = if bounds.size.height > 0.0 {
-                display.pixels_high() as f64 / bounds.size.height
-            } else {
-                1.0
-            };
-            return (x * scale_x, y * scale_y);
-        }
+    let raw = raw_displays();
+    let geoms: Vec<DisplayGeometry> = raw.iter().map(|(_, g)| *g).collect();
+    let bounds = layout_displays(&geoms);
+    if let Some(idx) = display_index_at(&geoms, x, y) {
+        return map_display_point(&geoms[idx], bounds[idx], x, y);
     }
-    let main = CGDisplay::main();
-    let bounds = main.bounds();
-    let scale_x = if bounds.size.width > 0.0 {
-        main.pixels_wide() as f64 / bounds.size.width
-    } else {
-        1.0
-    };
-    let scale_y = if bounds.size.height > 0.0 {
-        main.pixels_high() as f64 / bounds.size.height
-    } else {
-        1.0
-    };
-    (x * scale_x, y * scale_y)
+    if let Some(idx) = geoms.iter().position(|d| d.is_primary) {
+        return map_display_point(&geoms[idx], bounds[idx], x, y);
+    }
+    (x, y)
 }
 
 #[link(name = "CoreGraphics", kind = "framework")]

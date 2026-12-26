@@ -9,4 +9,7 @@ pub use frame::{
     apply_corner_radius_mask, copy_bgra_to_rgba_opaque, copy_bgra_to_rgba_opaque_rect,
     darken_bgra_region, CapturedFrame,
 };
-pub use geometry::{virtual_bounds, MonitorInfo, PhysicalPoint, PhysicalRect};
+pub use geometry::{
+    display_index_at, layout_displays, map_display_point, virtual_bounds, DisplayGeometry,
+    MonitorInfo, PhysicalPoint, PhysicalRect,
+};
