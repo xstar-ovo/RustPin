@@ -76,6 +76,9 @@ export component SettingsWindow inherits Window {
 
     // 系统
     in-out property <int> theme-mode-index: 0;
+    in-out property <bool> screen-capture-granted: false;
+    in-out property <bool> accessibility-granted: false;
+    in-out property <int> microphone-permission-index: 0;
     in-out property <bool> auto-start: false;
     in-out property <string> auto-start-desc: "";
     in-out property <bool> run-as-admin: false;
@@ -148,6 +151,9 @@ export component SettingsWindow inherits Window {
     callback tab-changed(int);
     callback config-bool-changed(string, bool);
     callback config-index-changed(string, int);
+    callback refresh-permissions();
+    callback open-permission-settings(string);
+    callback request-microphone-permission();
     callback config-string-changed(string, string);
     callback browse-data-dir();
     callback open-data-dir();
@@ -415,8 +421,15 @@ export component SettingsWindow inherits Window {
                 run-as-admin-desc <=> root.run-as-admin-desc;
                 notify-on-startup <=> root.notify-on-startup;
                 show-shortcut-guide <=> root.show-shortcut-guide;
+                is-macos <=> root.is-macos;
+                screen-capture-granted <=> root.screen-capture-granted;
+                accessibility-granted <=> root.accessibility-granted;
+                microphone-permission-index <=> root.microphone-permission-index;
                 config-bool-changed(k, v) => { root.config-bool-changed(k, v); }
                 config-index-changed(k, idx) => { root.config-index-changed(k, idx); }
+                refresh-permissions => { root.refresh-permissions(); }
+                open-permission-settings(kind) => { root.open-permission-settings(kind); }
+                request-microphone-permission => { root.request-microphone-permission(); }
             }
 
             if active-tab == 1: SavePage {

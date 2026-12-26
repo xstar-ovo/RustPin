@@ -32,7 +32,8 @@ use super::history_host::{bind_history_callbacks, sync_history_page_for_win};
 use super::settings_helpers::{
     apply_config_to_ui, apply_settings_window_position, format_bytes_mb, open_folder, open_url,
     os_env_badge_and_copy_text, pp_ocr_status_summary, read_settings_window_pos,
-    should_skip_pos_save, slint_key_to_vk, sync_shortcuts_to_ui, sync_startup_status_to_ui,
+    should_skip_pos_save, slint_key_to_vk, sync_macos_permissions_to_ui, sync_shortcuts_to_ui,
+    sync_startup_status_to_ui,
 };
 use super::{
     controller_bus, request_save, send_ui_cmd, ControllerMsg, SettingsWindow, UiCmd,
@@ -892,6 +893,28 @@ pub(super) fn ensure_settings_window(
                 sync_cached_from_check_result(&check.result);
                 send_ui_cmd(UiCmd::UpdateChecked(check.result));
             });
+        });
+    }
+
+    // macOS 权限面板
+    {
+        let win_weak = win.as_weak();
+        win.on_refresh_permissions(move || {
+            if let Some(w) = win_weak.upgrade() {
+                sync_macos_permissions_to_ui(&w);
+            }
+        });
+    }
+    win.on_open_permission_settings(|kind| {
+        rustpin_platform::open_privacy_settings(kind.as_str());
+    });
+    {
+        let win_weak = win.as_weak();
+        win.on_request_microphone_permission(move || {
+            rustpin_platform::request_microphone_permission();
+            if let Some(w) = win_weak.upgrade() {
+                sync_macos_permissions_to_ui(&w);
+            }
         });
     }
 

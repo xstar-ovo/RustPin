@@ -1,7 +1,10 @@
 import { ScrollView } from "std-widgets.slint";
+import { Palette } from "../theme.slint";
 import {
+    ActionButton,
     SectionCard,
     SettingRow,
+    Tag,
     ToggleSwitch,
 } from "../components/common.slint";
 import { FlatComboBox } from "../components/inputs.slint";
@@ -18,9 +21,22 @@ export component SystemPage inherits ScrollView {
     in-out property <string> run-as-admin-desc: "";
     in-out property <bool> notify-on-startup: true;
     in-out property <bool> show-shortcut-guide: true;
+    in-out property <bool> is-macos: false;
+    in-out property <bool> screen-capture-granted: false;
+    in-out property <bool> accessibility-granted: false;
+    in-out property <int> microphone-permission-index: 0;
 
     callback config-bool-changed(string, bool);
     callback config-index-changed(string, int);
+    callback refresh-permissions();
+    callback open-permission-settings(string);
+    callback request-microphone-permission();
+
+    Timer {
+        interval: 2s;
+        running: root.is-macos;
+        triggered => { root.refresh-permissions(); }
+    }
 
     VerticalLayout {
         width: root.width - 14px;
@@ -83,6 +99,96 @@ export component SystemPage inherits ScrollView {
                 ToggleSwitch {
                     checked <=> root.show-shortcut-guide;
                     toggled(v) => { root.config-bool-changed("show_shortcut_guide", v); }
+                }
+            }
+        }
+
+        if root.is-macos: SectionCard {
+            title: "macOS 权限状态";
+
+            SettingRow {
+                title: "屏幕录制";
+                description: root.screen-capture-granted
+                    ? "已授权，可正常截图与录屏；修改权限后可能需要重启 RustPin"
+                    : "未授权；请在系统设置中勾选 RustPin，授权后可能需要重启生效";
+                description-dot: root.screen-capture-granted;
+                description-dot-color: root.screen-capture-granted ? Palette.success : Palette.danger;
+
+                Tag {
+                    text: root.screen-capture-granted ? "已授权" : "未授权";
+                    bg: root.screen-capture-granted ? Palette.success.with-alpha(0.14) : Palette.danger.with-alpha(0.12);
+                    fg: root.screen-capture-granted ? Palette.success : Palette.danger;
+                }
+                ActionButton {
+                    text: "打开设置";
+                    min-w: 86px;
+                    clicked => { root.open-permission-settings("screen"); }
+                }
+            }
+
+            SettingRow {
+                title: "辅助功能";
+                description: root.accessibility-granted
+                    ? "已授权，可使用窗口识别与贴图吸附等能力"
+                    : "未授权；窗口识别等能力受限，请在系统设置中开启";
+                description-dot: root.accessibility-granted;
+                description-dot-color: root.accessibility-granted ? Palette.success : Palette.danger;
+
+                Tag {
+                    text: root.accessibility-granted ? "已授权" : "未授权";
+                    bg: root.accessibility-granted ? Palette.success.with-alpha(0.14) : Palette.danger.with-alpha(0.12);
+                    fg: root.accessibility-granted ? Palette.success : Palette.danger;
+                }
+                ActionButton {
+                    text: "打开设置";
+                    min-w: 86px;
+                    clicked => { root.open-permission-settings("accessibility"); }
+                }
+            }
+
+            SettingRow {
+                title: "麦克风";
+                description: root.microphone-permission-index == 1
+                    ? "已授权，可在录屏时录制麦克风声音"
+                    : root.microphone-permission-index == 0
+                        ? "尚未决定；首次录音或点击申请权限时系统会弹出授权提示"
+                        : root.microphone-permission-index == 2
+                            ? "已拒绝；请在系统设置的隐私与安全性中重新开启"
+                            : "状态未知，请在系统设置中检查麦克风权限";
+                description-dot: root.microphone-permission-index == 1;
+                description-dot-color: root.microphone-permission-index == 1 ? Palette.success : Palette.danger;
+
+                Tag {
+                    text: root.microphone-permission-index == 1
+                        ? "已授权"
+                        : root.microphone-permission-index == 0
+                            ? "未决定"
+                            : root.microphone-permission-index == 2 ? "已拒绝" : "未知";
+                    bg: root.microphone-permission-index == 1 ? Palette.success.with-alpha(0.14) : Palette.danger.with-alpha(0.12);
+                    fg: root.microphone-permission-index == 1 ? Palette.success : Palette.danger;
+                }
+                if root.microphone-permission-index == 0: ActionButton {
+                    text: "申请权限";
+                    primary: true;
+                    min-w: 86px;
+                    clicked => { root.request-microphone-permission(); }
+                }
+                if root.microphone-permission-index != 0: ActionButton {
+                    text: "打开设置";
+                    min-w: 86px;
+                    clicked => { root.open-permission-settings("microphone"); }
+                }
+            }
+
+            SettingRow {
+                title: "状态刷新";
+                description: "面板每 2 秒自动检测；授权变更后若未生效可重启应用";
+                divider: false;
+
+                ActionButton {
+                    text: "立即刷新";
+                    min-w: 86px;
+                    clicked => { root.refresh-permissions(); }
                 }
             }
         }

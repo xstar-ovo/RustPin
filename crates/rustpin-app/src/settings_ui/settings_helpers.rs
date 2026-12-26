@@ -115,6 +115,21 @@ pub(super) fn sync_startup_status_to_ui(win: &SettingsWindow, cfg: &AppConfig) {
     win.set_run_as_admin_desc(run_as_admin_desc.into());
 }
 
+/// 将 macOS 隐私权限状态同步到系统设置页权限面板。
+pub(super) fn sync_macos_permissions_to_ui(win: &SettingsWindow) {
+    let screen = rustpin_platform::screen_capture_preflight();
+    let accessibility = rustpin_platform::accessibility_preflight();
+    let mic = match rustpin_platform::microphone_permission_state() {
+        rustpin_platform::PermissionState::NotDetermined => 0,
+        rustpin_platform::PermissionState::Authorized => 1,
+        rustpin_platform::PermissionState::Denied => 2,
+        rustpin_platform::PermissionState::Unknown => 3,
+    };
+    win.set_screen_capture_granted(screen);
+    win.set_accessibility_granted(accessibility);
+    win.set_microphone_permission_index(mic);
+}
+
 pub(super) fn apply_config_to_ui(win: &SettingsWindow, cfg: &AppConfig) {
     win.set_dark_mode(ThemeMode::from_key(&cfg.theme_mode).prefers_dark());
     win.set_app_version(format!("v{CURRENT_VERSION}").into());
@@ -147,6 +162,7 @@ pub(super) fn apply_config_to_ui(win: &SettingsWindow, cfg: &AppConfig) {
     // OCR
     win.set_is_windows(cfg!(target_os = "windows"));
     win.set_is_macos(cfg!(target_os = "macos"));
+    sync_macos_permissions_to_ui(win);
     win.set_ocr_engine_index(ocr_engine_to_index(&cfg.ocr_engine));
     win.set_ocr_fallback_windows(cfg.ocr_fallback_windows);
     win.set_local_ocr_exe(cfg.local_ocr_exe.clone().into());
