@@ -56,6 +56,57 @@ pub use platform::{
     CMD_RECORD_SCREEN, CMD_RESTORE_PIN, CMD_SETTINGS, CMD_TOGGLE_PINS, CMD_UPDATE, WM_TRAY_ICON,
 };
 
+/// 平台运行时事件（主线程轮询后转投应用事件总线）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeEvent {
+    HotkeyPressed(i32),
+    TrayLeftClick,
+    TrayRightClick,
+    TrayCommand(usize),
+}
+
+/// 是否已获得 macOS 屏幕录制权限；其他平台恒为 `true`。
+#[cfg(target_os = "macos")]
+pub fn screen_capture_preflight() -> bool {
+    platform::screen_capture_preflight()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn screen_capture_preflight() -> bool {
+    true
+}
+
+/// 触发系统屏幕录制授权弹窗；其他平台忽略。
+#[cfg(target_os = "macos")]
+pub fn screen_capture_request() -> bool {
+    platform::screen_capture_request()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn screen_capture_request() -> bool {
+    true
+}
+
+/// 打开系统「屏幕录制」隐私设置页。
+#[cfg(target_os = "macos")]
+pub fn open_screen_capture_settings() {
+    platform::open_screen_capture_settings();
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn open_screen_capture_settings() {}
+
+/// 轮询当前平台的全局热键 / 托盘 / 菜单事件（macOS 由 Slint 定时器驱动，其他平台为空）。
+#[cfg(target_os = "macos")]
+pub fn poll_runtime_events() -> Vec<RuntimeEvent> {
+    platform::poll_runtime_events()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn poll_runtime_events() -> Vec<RuntimeEvent> {
+    Vec::new()
+}
+
 /// 获取当前目标平台的零成本单例实现（实现了 [`Platform`] 及全部子 Trait）。
 #[inline]
 pub const fn native() -> &'static NativePlatform {

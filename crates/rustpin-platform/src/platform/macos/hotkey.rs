@@ -1,5 +1,6 @@
 //! macOS 全局热键注册守卫（基于 `global-hotkey` / Carbon `RegisterEventHotKey`）。
 
+use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 use global_hotkey::hotkey::{Code, HotKey, Modifiers};
@@ -11,6 +12,12 @@ use crate::hotkey_parse::{HotKeyModifiers, ParsedHotKey};
 use crate::traits::{HotKeyHandle, WindowHandle};
 
 static MANAGER: OnceLock<Mutex<Option<GlobalHotKeyManager>>> = OnceLock::new();
+/// native global-hotkey id -> RustPin hotkey id
+static HOTKEY_IDS: OnceLock<Mutex<HashMap<u32, i32>>> = OnceLock::new();
+
+fn hotkey_ids() -> &'static Mutex<HashMap<u32, i32>> {
+    HOTKEY_IDS.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 fn with_manager<R>(
     f: impl FnOnce(&GlobalHotKeyManager) -> Result<R, PlatformError>,
@@ -56,6 +63,9 @@ impl HotKeyHandle for MacosHotKey {
                 PlatformError::HotkeyRegistrationFailed
             })
         })?;
+        if let Ok(mut map) = hotkey_ids().lock() {
+            map.insert(hotkey.id(), id);
+        }
         Ok(Self {
             hotkey,
             id,
@@ -72,8 +82,18 @@ impl HotKeyHandle for MacosHotKey {
     }
 }
 
+impl MacosHotKey {
+    /// 查询全局热键事件对应的 RustPin 热键 ID（主线程轮询使用）。
+    pub(crate) fn lookup_id(native_id: u32) -> Option<i32> {
+        hotkey_ids().lock().ok()?.get(&native_id).copied()
+    }
+}
+
 impl Drop for MacosHotKey {
     fn drop(&mut self) {
+        if let Ok(mut map) = hotkey_ids().lock() {
+            map.remove(&self.hotkey.id());
+        }
         let _ = with_manager(|mgr| {
             let _ = mgr.unregister(self.hotkey);
             Ok(())

@@ -4514,8 +4514,10 @@ name = "rustpin-platform"
 version = "0.5.4"
 dependencies = [
  "arboard",
+ "core-graphics",
  "global-hotkey",
  "libc",
+ "png",
  "rfd",
  "rustpin-core",
  "thiserror 2.0.21",

@@ -17,6 +17,11 @@ pub use self::windows::{
 mod macos;
 #[cfg(target_os = "macos")]
 pub use self::macos::{
+    open_screen_capture_settings, poll_runtime_events, screen_capture_preflight,
+    screen_capture_request,
+};
+#[cfg(target_os = "macos")]
+pub use self::macos::{
     MacosPlatform as NativePlatform, CAPTURE_DELAY_SECONDS, CMD_CAPTURE, CMD_DELAYED_CAPTURE_BASE,
     CMD_DEMO_CANVAS, CMD_DISABLE_UPDATE_NOTIFY, CMD_EXIT, CMD_FULLSCREEN_CAPTURE, CMD_HISTORY,
     CMD_IGNORE_UPDATE, CMD_IMAGE_EDITOR, CMD_OPEN_SAVE_DIR, CMD_PIN_CLIPBOARD,

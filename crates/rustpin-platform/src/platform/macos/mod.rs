@@ -367,3 +367,57 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let year = y + i64::from(m <= 2);
     (year, m as u32, d as u32)
 }
+
+pub fn screen_capture_preflight() -> bool {
+    core_graphics::access::ScreenCaptureAccess.preflight()
+}
+
+pub fn screen_capture_request() -> bool {
+    core_graphics::access::ScreenCaptureAccess.request()
+}
+
+pub fn open_screen_capture_settings() {
+    let _ = Command::new("open")
+        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+        .spawn();
+}
+
+/// 轮询 global-hotkey / tray-icon / muda 的全局事件通道并转为统一事件。
+pub fn poll_runtime_events() -> Vec<crate::RuntimeEvent> {
+    use global_hotkey::GlobalHotKeyEvent;
+    use tray_icon::menu::MenuEvent;
+    use tray_icon::{MouseButton, MouseButtonState, TrayIconEvent};
+
+    use crate::RuntimeEvent;
+
+    let mut out = Vec::new();
+    while let Ok(event) = GlobalHotKeyEvent::receiver().try_recv() {
+        if event.state() == global_hotkey::HotKeyState::Pressed {
+            if let Some(id) = hotkey::MacosHotKey::lookup_id(event.id()) {
+                out.push(RuntimeEvent::HotkeyPressed(id));
+            }
+        }
+    }
+    while let Ok(event) = TrayIconEvent::receiver().try_recv() {
+        if let TrayIconEvent::Click {
+            button,
+            button_state,
+            ..
+        } = event
+        {
+            if button_state == MouseButtonState::Up {
+                match button {
+                    MouseButton::Left => out.push(RuntimeEvent::TrayLeftClick),
+                    MouseButton::Right => out.push(RuntimeEvent::TrayRightClick),
+                    MouseButton::Middle => {}
+                }
+            }
+        }
+    }
+    while let Ok(event) = MenuEvent::receiver().try_recv() {
+        if let Ok(cmd) = event.id.0.parse::<usize>() {
+            out.push(RuntimeEvent::TrayCommand(cmd));
+        }
+    }
+    out
+}
