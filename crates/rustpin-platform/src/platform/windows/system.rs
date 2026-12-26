@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::io::Write;
-use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -16,10 +15,6 @@ use windows::Win32::System::Registry::{
 };
 
 use crate::APP_IDENTITY;
-
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-const RUN_REG_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-const RUN_VALUE_NAME: &str = APP_IDENTITY;
 
 /// 默认配置与数据根目录（`%APPDATA%\<APP_IDENTITY>`）。
 pub fn default_app_data_dir() -> PathBuf {
@@ -125,37 +120,6 @@ fn parse_proxy_server(server: &str) -> Option<String> {
     } else {
         format!("http://{candidate}")
     })
-}
-
-/// 同步当前用户开机自启注册表项。
-pub fn set_auto_start(enabled: bool) -> std::io::Result<()> {
-    if enabled {
-        let exe = std::env::current_exe()?;
-        let exe_str = format!("\"{}\"", exe.display());
-        let status = Command::new("reg")
-            .args([
-                "add",
-                RUN_REG_KEY,
-                "/v",
-                RUN_VALUE_NAME,
-                "/t",
-                "REG_SZ",
-                "/d",
-                &exe_str,
-                "/f",
-            ])
-            .creation_flags(CREATE_NO_WINDOW)
-            .status()?;
-        if !status.success() {
-            return Err(std::io::Error::other("reg add failed"));
-        }
-    } else {
-        let _ = Command::new("reg")
-            .args(["delete", RUN_REG_KEY, "/v", RUN_VALUE_NAME, "/f"])
-            .creation_flags(CREATE_NO_WINDOW)
-            .status();
-    }
-    Ok(())
 }
 
 /// 在 Windows 资源管理器中打开文件所在目录并选中目标文件。
