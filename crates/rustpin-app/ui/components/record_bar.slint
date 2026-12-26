@@ -118,7 +118,6 @@ export component RecordBarWindow inherits Window {
     in-out property <bool> system-audio-enabled: true;
     in-out property <bool> mic-audio-enabled: false;
     in-out property <bool> audio-is-gif: false;
-    in property <bool> audio-supported: true;
     in-out property <bool> show-input-hud: true;
     in-out property <bool> annotating: false;
     in-out property <string> timer-text: "00:00";
@@ -229,7 +228,6 @@ export component RecordBarWindow inherits Window {
 
                 // 系统声音采集独立开关
                 BarIconBtn {
-                    visible: root.audio-supported;
                     y: (parent.height - self.height) / 2;
                     icon-src: (root.system-audio-enabled && !root.audio-is-gif)
                         ? @image-url("@/assets/icons/volume-2.svg")
@@ -241,7 +239,6 @@ export component RecordBarWindow inherits Window {
 
                 // 麦克风录音独立开关
                 BarIconBtn {
-                    visible: root.audio-supported;
                     y: (parent.height - self.height) / 2;
                     icon-src: (root.mic-audio-enabled && !root.audio-is-gif)
                         ? @image-url("@/assets/icons/mic.svg")

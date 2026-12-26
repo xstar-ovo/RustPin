@@ -2,6 +2,7 @@
 
 use std::path::Path;
 use std::ptr::{self, NonNull};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -26,6 +27,7 @@ use rustpin_core::CapturedFrame;
 use tracing::warn;
 
 use crate::audio::AudioSource;
+use crate::audio_macos::{AudioTrack, MicCapture, SystemAudioCapture};
 
 const TIMESCALE: i32 = 1000;
 
@@ -38,6 +40,9 @@ pub struct Mp4Recorder {
     pts_ms: i64,
     frame_count: usize,
     has_audio: bool,
+    system_audio: Option<SystemAudioCapture>,
+    mic_audio: Option<MicCapture>,
+    audio_tracks: Vec<Arc<AudioTrack>>,
 }
 
 impl Mp4Recorder {
@@ -51,9 +56,6 @@ impl Mp4Recorder {
         let enc_w = (width & !1).max(2);
         let enc_h = (height & !1).max(2);
         let _fps = fps.clamp(5, 60);
-        if audio != AudioSource::None {
-            warn!("macOS MP4 audio capture is not implemented yet; recording video only");
-        }
 
         unsafe {
             let url_string = NSString::from_str(&path.to_string_lossy());
@@ -93,6 +95,30 @@ impl Mp4Recorder {
             }
             writer.addInput(&input);
 
+            let mut audio_tracks = Vec::new();
+            let mut system_track = None;
+            let mut mic_track = None;
+            let wants_system = matches!(audio, AudioSource::System | AudioSource::Both);
+            let wants_mic = matches!(audio, AudioSource::Microphone | AudioSource::Both);
+            if wants_system {
+                match AudioTrack::new(&writer) {
+                    Ok(track) => {
+                        system_track = Some(track.clone());
+                        audio_tracks.push(track);
+                    }
+                    Err(err) => warn!("系统声音轨道创建失败，将仅录制视频: {err}"),
+                }
+            }
+            if wants_mic {
+                match AudioTrack::new(&writer) {
+                    Ok(track) => {
+                        mic_track = Some(track.clone());
+                        audio_tracks.push(track);
+                    }
+                    Err(err) => warn!("麦克风轨道创建失败，将仅录制视频: {err}"),
+                }
+            }
+
             let adaptor = AVAssetWriterInputPixelBufferAdaptor::assetWriterInputPixelBufferAdaptorWithAssetWriterInput_sourcePixelBufferAttributes(
                 &input,
                 None,
@@ -109,6 +135,23 @@ impl Mp4Recorder {
             }
             writer.startSessionAtSourceTime(CMTime::new(0, TIMESCALE));
 
+            let system_audio =
+                system_track.and_then(|track| match SystemAudioCapture::start(track) {
+                    Ok(capture) => Some(capture),
+                    Err(err) => {
+                        warn!("系统声音采集启动失败: {err}");
+                        None
+                    }
+                });
+            let mic_audio = mic_track.and_then(|track| match MicCapture::start(track) {
+                Ok(capture) => Some(capture),
+                Err(err) => {
+                    warn!("麦克风采集启动失败: {err}");
+                    None
+                }
+            });
+            let has_audio = system_audio.is_some() || mic_audio.is_some();
+
             Ok(Self {
                 writer: Some(writer),
                 input,
@@ -117,7 +160,10 @@ impl Mp4Recorder {
                 height: enc_h,
                 pts_ms: 0,
                 frame_count: 0,
-                has_audio: false,
+                has_audio,
+                system_audio,
+                mic_audio,
+                audio_tracks,
             })
         }
     }
@@ -212,6 +258,15 @@ impl Mp4Recorder {
         let Some(writer) = self.writer.take() else {
             return Ok(());
         };
+        if let Some(capture) = self.system_audio.take() {
+            capture.stop();
+        }
+        if let Some(capture) = self.mic_audio.take() {
+            capture.stop();
+        }
+        for track in &self.audio_tracks {
+            track.finish();
+        }
         unsafe {
             self.input.markAsFinished();
             if !writer.finishWriting() {

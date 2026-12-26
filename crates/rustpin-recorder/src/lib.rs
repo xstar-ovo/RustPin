@@ -1,5 +1,7 @@
 #[cfg(target_os = "windows")]
 pub mod audio;
+#[cfg(target_os = "macos")]
+mod audio_macos;
 #[cfg(target_os = "windows")]
 pub mod mp4;
 #[cfg(target_os = "macos")]
