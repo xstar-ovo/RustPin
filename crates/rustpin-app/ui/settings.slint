@@ -94,6 +94,7 @@ export component SettingsWindow inherits Window {
 
     // OCR
     in-out property <bool> is-windows: true;
+    in-out property <bool> is-macos: false;
     in-out property <int> ocr-engine-index: 0;
     in-out property <bool> ocr-fallback-windows: true;
     in-out property <string> local-ocr-exe: "";
@@ -436,6 +437,7 @@ export component SettingsWindow inherits Window {
                 width: parent.width;
                 height: parent.height;
                 is-windows: root.is-windows;
+                is-macos: root.is-macos;
                 ocr-engine-index <=> root.ocr-engine-index;
                 ocr-fallback-windows <=> root.ocr-fallback-windows;
                 local-ocr-exe <=> root.local-ocr-exe;

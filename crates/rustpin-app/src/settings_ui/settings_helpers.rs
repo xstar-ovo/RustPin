@@ -146,6 +146,7 @@ pub(super) fn apply_config_to_ui(win: &SettingsWindow, cfg: &AppConfig) {
 
     // OCR
     win.set_is_windows(cfg!(target_os = "windows"));
+    win.set_is_macos(cfg!(target_os = "macos"));
     win.set_ocr_engine_index(ocr_engine_to_index(&cfg.ocr_engine));
     win.set_ocr_fallback_windows(cfg.ocr_fallback_windows);
     win.set_local_ocr_exe(cfg.local_ocr_exe.clone().into());

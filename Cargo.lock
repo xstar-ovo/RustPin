@@ -4501,7 +4501,11 @@ dependencies = [
 name = "rustpin-ocr"
 version = "0.5.4"
 dependencies = [
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
  "ort",
+ "png",
  "rqrr",
  "rustpin-core",
  "thiserror 2.0.21",

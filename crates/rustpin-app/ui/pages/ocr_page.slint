@@ -16,6 +16,7 @@ import {
 // Tab 2: 文字识别
 export component OcrPage inherits ScrollView {
     in-out property <bool> is-windows: true;
+    in-out property <bool> is-macos: false;
     in-out property <int> ocr-engine-index: 0;
     in-out property <bool> ocr-fallback-windows: true;
     in-out property <string> local-ocr-exe: "";
@@ -60,7 +61,9 @@ export component OcrPage inherits ScrollView {
                     width: 160px;
                     model: root.is-windows
                         ? ["本地OCR", "原生OCR", "离线OCR", "AI OCR"]
-                        : ["本地OCR（仅 Windows）", "原生OCR（仅 Windows）", "离线OCR", "AI OCR"];
+                        : root.is-macos
+                            ? ["系统原生 OCR (Vision)", "原生OCR（仅 Windows）", "离线OCR", "AI OCR"]
+                            : ["本地OCR（仅 Windows）", "原生OCR（仅 Windows）", "离线OCR", "AI OCR"];
                     current-index <=> root.ocr-engine-index;
                     selected => { root.config-index-changed("ocr_engine", root.ocr-engine-index); }
                 }
@@ -76,7 +79,7 @@ export component OcrPage inherits ScrollView {
                 }
             }
 
-            if !root.is-windows: SettingRow {
+            if !root.is-windows && !root.is-macos: SettingRow {
                 title: "跨平台提示";
                 description: "当前平台推荐使用离线 OCR（PP-OCR）或 AI OCR";
                 divider: false;
@@ -84,7 +87,13 @@ export component OcrPage inherits ScrollView {
         }
 
         if root.ocr-engine-index == 0: SectionCard {
-            title: "本地 OCR 路径";
+            title: root.is-macos ? "自定义本地 OCR（可选）" : "本地 OCR 路径";
+
+            if root.is-macos: SettingRow {
+                title: "默认引擎";
+                description: "使用 macOS 系统 Vision 离线识别，无需配置路径；指定可执行文件可覆盖为自定义 CLI OCR";
+                divider: false;
+            }
 
             SettingRow {
                 title: "自动检测路径";

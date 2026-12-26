@@ -1,5 +1,7 @@
 pub mod ai_ocr;
 pub mod local_ocr;
+#[cfg(target_os = "macos")]
+pub mod macos_native;
 pub mod mmmojo_ocr;
 pub mod pp_ocr;
 pub mod qr;
@@ -10,6 +12,8 @@ use thiserror::Error;
 
 pub use ai_ocr::{AiApiProtocol, AiVisionOcrConfig, AiVisionOcrEngine};
 pub use local_ocr::{detect_local_ocr_paths, DetectedLocalOcr, LocalOcrConfig, LocalOcrEngine};
+#[cfg(target_os = "macos")]
+pub use macos_native::MacosVisionOcrEngine;
 pub use pp_ocr::{model_download_urls, model_file_names, PpOcrConfig, PpOcrEngine};
 pub use qr::{decode_qr_bgra, is_safe_http_url, QrDetection};
 pub use windows_native::{WindowsOcrConfig, WindowsOcrEngine};
@@ -106,7 +110,15 @@ pub trait OcrEngine: Send + Sync {
 /// 根据配置构建对应的 OCR 引擎实例。
 pub fn create_engine(config: &OcrConfig) -> Box<dyn OcrEngine> {
     match config.provider {
-        OcrProviderKind::LocalOcr => Box::new(LocalOcrEngine::new(config.local.clone())),
+        OcrProviderKind::LocalOcr => {
+            #[cfg(target_os = "macos")]
+            {
+                if config.local.bridge_exe.is_none() && config.local.ocr_exe_path.is_none() {
+                    return Box::new(MacosVisionOcrEngine::new());
+                }
+            }
+            Box::new(LocalOcrEngine::new(config.local.clone()))
+        }
         OcrProviderKind::WindowsNative => Box::new(WindowsOcrEngine::new(config.windows.clone())),
         OcrProviderKind::PpOcr => Box::new(PpOcrEngine::new(config.pp_ocr.clone())),
         OcrProviderKind::AiVision => Box::new(AiVisionOcrEngine::new(config.ai_vision.clone())),
