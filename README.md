@@ -43,6 +43,15 @@ RustPin 是一款面向 Windows 的桌面截图工具。按下快捷键即可截
 
 > 如果你的组织要求校验下载文件，可使用 PowerShell 计算 SHA-256：`Get-FileHash .\rustpin.exe -Algorithm SHA256`，结果应与 `rustpin.exe.sha256` 中的哈希一致。
 
+### macOS（Apple Silicon）安装
+
+1. 在 Releases 下载 `RustPin-macos-arm64.dmg`，打开后把 `RustPin.app` 拖入 `Applications`。
+2. 未签名版本首次打开会被 Gatekeeper 拦截：在 `Applications` 中右键 `RustPin.app` → 打开；或执行 `xattr -dr com.apple.quarantine /Applications/RustPin.app`。
+3. 首次启动若提示缺少屏幕录制权限，点击右下角通知前往 **系统设置 → 隐私与安全性 → 屏幕录制** 开启授权，然后重新打开 RustPin。
+4. 启动后程序驻留在菜单栏（不显示 Dock 图标）：左键图标开始截图，右键打开与 Windows 一致的托盘菜单。
+
+> macOS 版当前处于持续补齐阶段：截图、贴图、菜单与全局热键已迁移到 ScreenCaptureKit / 原生托盘；录屏暂为 GIF，OCR 与剪贴板历史等 P1 能力见 [docs/macos-arm64-plan.md](docs/macos-arm64-plan.md)。
+
 ## 快速上手
 
 ### 1. 截图
