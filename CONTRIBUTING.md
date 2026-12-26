@@ -163,6 +163,14 @@ fix: fix bug / chore: 更新代码（摘要空泛无信息量）
 - [Rust 工具链](https://rustup.rs/)（`x86_64-pc-windows-msvc`，含 `rustfmt`、`clippy` 组件）
 - Visual Studio 2022 或 Build Tools（勾选 **使用 C++ 的桌面开发**）
 
+### 启用仓库级 pre-commit 钩子
+
+```bash
+git config core.hooksPath .githooks
+```
+
+启用后每次 `git commit` 会自动执行 `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets`（Windows 主机附加 `-D warnings`）和 `cargo test --workspace`，任一检查失败会阻断提交。
+
 ### 常用验证命令
 
 ```powershell

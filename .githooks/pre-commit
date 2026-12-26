@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+if [[ -d "${HOME}/.cargo/bin" ]]; then
+    PATH="${HOME}/.cargo/bin:${PATH}"
+    export PATH
+fi
+
+echo "pre-commit: cargo fmt --all -- --check"
+cargo fmt --all -- --check
+
+# CI 在 Windows 上启用零警告门禁；非 Windows 主机存在 cfg 专属代码的 dead_code/unused 基线警告，只阻断错误。
+host_triple="$(rustc -vV | sed -n 's/^host: //p')"
+echo "pre-commit: cargo clippy --workspace --all-targets"
+if [[ "${host_triple}" == *-windows-* ]]; then
+    cargo clippy --workspace --all-targets -- -D warnings
+else
+    cargo clippy --workspace --all-targets
+fi
+
+echo "pre-commit: cargo test --workspace"
+cargo test --workspace
