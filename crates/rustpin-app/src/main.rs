@@ -40,10 +40,11 @@ use rustpin_platform::{
     enable_per_monitor_v2, enumerate_monitors, enumerate_visible_windows, is_builtin_admin_account,
     is_process_elevated, read_clipboard_content, save_png_with_dialog, spawn_elevated,
     wait_compositor_frame, write_image_to_clipboard, write_text_to_clipboard, ClipboardContent,
-    ClipboardListener, HotKeyRegistration, PlatformError, SingleInstance, TrayIcon, TrayMenuState,
-    WindowHandle, HOTKEY_CAPTURE_ID, HOTKEY_DELAYED_CAPTURE_ID, HOTKEY_DEMO_CANVAS_ID,
-    HOTKEY_FULLSCREEN_ID, HOTKEY_IMAGE_EDITOR_ID, HOTKEY_OPEN_HISTORY_ID, HOTKEY_PIN_ID,
-    HOTKEY_QUICK_COPY_ID, HOTKEY_RECORD_ID, HOTKEY_RESTORE_PIN_ID, HOTKEY_TOGGLE_PINS_ID,
+    ClipboardListener, HotKeyRegistration, PlatformError, RuntimeEvent, SingleInstance, TrayIcon,
+    TrayMenuState, WindowHandle, HOTKEY_CAPTURE_ID, HOTKEY_DELAYED_CAPTURE_ID,
+    HOTKEY_DEMO_CANVAS_ID, HOTKEY_FULLSCREEN_ID, HOTKEY_IMAGE_EDITOR_ID, HOTKEY_OPEN_HISTORY_ID,
+    HOTKEY_PIN_ID, HOTKEY_QUICK_COPY_ID, HOTKEY_RECORD_ID, HOTKEY_RESTORE_PIN_ID,
+    HOTKEY_TOGGLE_PINS_ID,
 };
 use tracing::{error, info, warn};
 
@@ -357,6 +358,9 @@ impl AppController {
         if self.overlay.is_some() {
             return;
         }
+        if !ensure_screen_capture_access() {
+            return;
+        }
         let duration = Duration::from_secs(u64::from(seconds));
         let deadline = Instant::now() + duration;
         self.delayed_capture_at = Some(deadline);
@@ -387,6 +391,9 @@ impl AppController {
 
     /// 截取当前鼠标所在显示器（单屏直接整帧），复制到剪贴板并记录历史。
     fn capture_fullscreen(&mut self) {
+        if !ensure_screen_capture_access() {
+            return;
+        }
         if toast::hide_capture_feedback() {
             wait_compositor_frame();
             wait_compositor_frame();
@@ -451,6 +458,9 @@ impl AppController {
         record_select_mode: bool,
         demo_canvas_mode: bool,
     ) {
+        if !ensure_screen_capture_access() {
+            return;
+        }
         let had_delay = self.delayed_capture_at.take().is_some();
         if had_delay {
             self.delayed_capture_timer.stop();
@@ -1137,6 +1147,22 @@ fn main() {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn ensure_screen_capture_access() -> bool {
+    if rustpin_platform::screen_capture_preflight() {
+        return true;
+    }
+    rustpin_platform::screen_capture_request();
+    rustpin_platform::open_screen_capture_settings();
+    toast::show_screen_permission_toast();
+    false
+}
+
+#[cfg(not(target_os = "macos"))]
+fn ensure_screen_capture_access() -> bool {
+    true
+}
+
 fn run_app(config: AppConfig, launch_args: LaunchArgs) -> Result<(), PlatformError> {
     // 1. 在创建任何原生窗口前应用主题，确保 uxtheme 进程级深浅色偏好尽早生效。
     theme::apply_theme_mode(&config.theme_mode);
@@ -1210,6 +1236,17 @@ fn run_app(config: AppConfig, launch_args: LaunchArgs) -> Result<(), PlatformErr
         );
     }
 
+    #[cfg(target_os = "macos")]
+    let _runtime_event_timer = {
+        let timer = slint::Timer::default();
+        timer.start(
+            slint::TimerMode::Repeated,
+            Duration::from_millis(50),
+            on_runtime_events_timer,
+        );
+        timer
+    };
+
     let controller = AppController {
         owner,
         tray,
@@ -1243,6 +1280,11 @@ fn run_app(config: AppConfig, launch_args: LaunchArgs) -> Result<(), PlatformErr
     if launch_args.open_settings {
         controller_bus::send(ControllerMsg::AppEvent(AppEvent::OpenSettings));
     }
+    #[cfg(target_os = "macos")]
+    if !rustpin_platform::screen_capture_preflight() {
+        rustpin_platform::screen_capture_request();
+        toast::show_screen_permission_toast();
+    }
 
     // 工作集修剪统一交由 60s 空闲巡检执行，避免启动后立刻驱逐刚预热的字体索引与 Overlay GPU 页。
 
@@ -1256,6 +1298,28 @@ fn run_app(config: AppConfig, launch_args: LaunchArgs) -> Result<(), PlatformErr
     });
     drop(bridge);
     run_res
+}
+
+/// 主线程低频轮询 macOS 全局热键 / 托盘 / 菜单原生通道。
+fn on_runtime_events_timer() {
+    for event in rustpin_platform::poll_runtime_events() {
+        match event {
+            RuntimeEvent::HotkeyPressed(id) => {
+                controller_bus::send(ControllerMsg::HotkeyPressed(id));
+            }
+            RuntimeEvent::TrayLeftClick => {
+                controller_bus::send(ControllerMsg::TrayLeftClick);
+            }
+            RuntimeEvent::TrayRightClick => {
+                controller_bus::send(ControllerMsg::TrayRightClick);
+            }
+            RuntimeEvent::TrayCommand(cmd) => {
+                if let Some(event) = app_events::tray_command_to_event(cmd) {
+                    controller_bus::send(ControllerMsg::AppEvent(event));
+                }
+            }
+        }
+    }
 }
 
 fn drain_controller_bus() {

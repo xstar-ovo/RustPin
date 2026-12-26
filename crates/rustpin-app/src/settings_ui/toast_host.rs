@@ -41,6 +41,9 @@ fn ensure_toast_window() -> Option<ToastCard> {
                 ToastAction::OpenUpdateSettings => {
                     controller_bus::send(ControllerMsg::OpenUpdateSettings);
                 }
+                ToastAction::OpenScreenCaptureSettings => {
+                    rustpin_platform::open_screen_capture_settings();
+                }
                 ToastAction::None => {}
             }
             hide_toast_on_slint_thread();
