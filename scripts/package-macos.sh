@@ -87,13 +87,17 @@ cat > "$CONTENTS/Info.plist" <<EOF
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.productivity</string>
     <key>LSMinimumSystemVersion</key>
-    <string>11.0</string>
+    <string>14.0</string>
     <key>LSUIElement</key>
     <true/>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>RustPin 在录入音频或麦克风时访问音频输入设备。</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>RustPin 发送系统通知或打开系统设置时需要此权限。</string>
+    <key>NSScreenCaptureUsageDescription</key>
+    <string>RustPin 需要访问屏幕内容以完成截图、贴图与录屏。</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
     <key>NSHumanReadableCopyright</key>
