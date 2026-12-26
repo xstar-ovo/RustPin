@@ -2,6 +2,9 @@
 pub mod audio;
 #[cfg(target_os = "windows")]
 pub mod mp4;
+#[cfg(target_os = "macos")]
+#[path = "mp4_macos.rs"]
+pub mod mp4;
 
 #[cfg(not(target_os = "windows"))]
 pub mod audio {
@@ -28,7 +31,7 @@ pub mod audio {
     }
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 pub mod mp4 {
     use std::path::Path;
 

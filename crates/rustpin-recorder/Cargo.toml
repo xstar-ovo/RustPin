@@ -19,3 +19,12 @@ windows = { workspace = true, features = [
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Threading",
 ] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tracing.workspace = true
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSURL", "NSString", "NSDictionary", "NSArray", "NSObject", "NSValue"] }
+objc2-av-foundation = { version = "0.3", default-features = false, features = ["AVAssetWriter", "AVAssetWriterInput", "AVMediaFormat", "AVVideoSettings", "objc2-core-media", "objc2-core-video"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["CFDictionary"] }
+objc2-core-media = { version = "0.3", default-features = false, features = ["CMTime"] }
+objc2-core-video = { version = "0.3", default-features = false, features = ["CVPixelBuffer", "CVBuffer", "CVImageBuffer", "CVReturn", "CVBase"] }

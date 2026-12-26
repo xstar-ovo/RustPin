@@ -736,6 +736,7 @@ pub(super) fn show_record_bar_on_slint_thread(snap: crate::record_ui::RecordBarS
     bar.set_system_audio_enabled(snap.system_audio_enabled);
     bar.set_mic_audio_enabled(snap.mic_audio_enabled);
     bar.set_audio_is_gif(snap.audio_is_gif);
+    bar.set_audio_supported(snap.audio_supported);
     bar.set_show_input_hud(snap.show_input_hud);
     bar.set_annotating(snap.annotating);
     bar.set_timer_text(snap.timer_text.into());
