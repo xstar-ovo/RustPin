@@ -56,6 +56,15 @@ pub use platform::{
     CMD_RECORD_SCREEN, CMD_RESTORE_PIN, CMD_SETTINGS, CMD_TOGGLE_PINS, CMD_UPDATE, WM_TRAY_ICON,
 };
 
+/// 平台权限状态（用于 macOS 设置页权限面板）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PermissionState {
+    NotDetermined,
+    Authorized,
+    Denied,
+    Unknown,
+}
+
 /// 平台运行时事件（主线程轮询后转投应用事件总线）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeEvent {
@@ -107,6 +116,68 @@ pub fn open_screen_capture_settings() {
 
 #[cfg(not(target_os = "macos"))]
 pub fn open_screen_capture_settings() {}
+
+/// 打开 macOS 指定隐私权限设置页；其他平台忽略。
+#[cfg(target_os = "macos")]
+pub fn open_privacy_settings(kind: &str) {
+    platform::open_privacy_settings(kind);
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn open_privacy_settings(_kind: &str) {}
+
+/// 查询麦克风授权状态；其他平台恒为已授权。
+#[cfg(target_os = "macos")]
+pub fn microphone_permission_state() -> PermissionState {
+    platform::microphone_permission_state()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn microphone_permission_state() -> PermissionState {
+    PermissionState::Authorized
+}
+
+/// 请求麦克风授权；其他平台忽略。
+#[cfg(target_os = "macos")]
+pub fn request_microphone_permission() {
+    platform::request_microphone_permission();
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn request_microphone_permission() {}
+
+/// macOS 二次启动时唤起已运行实例并提示；其他平台忽略。
+#[cfg(target_os = "macos")]
+pub fn handle_second_instance() {
+    platform::handle_second_instance();
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn handle_second_instance() {}
+
+/// 配置原生窗口为截图蒙层/悬浮层级（macOS 生效，其他平台空实现）。
+pub fn configure_overlay_window(ns_view: *mut std::ffi::c_void) {
+    #[cfg(target_os = "macos")]
+    platform::configure_overlay_window(ns_view);
+    #[cfg(not(target_os = "macos"))]
+    let _ = ns_view;
+}
+
+/// 配置原生窗口为鼠标透传的前景边框层（macOS 生效，其他平台空实现）。
+pub fn configure_passthrough_window(ns_view: *mut std::ffi::c_void) {
+    #[cfg(target_os = "macos")]
+    platform::configure_passthrough_window(ns_view);
+    #[cfg(not(target_os = "macos"))]
+    let _ = ns_view;
+}
+
+/// 显示需要时隐藏系统鼠标光标（macOS 使用 NSCursor hide/unhide 配对）。
+pub fn set_system_cursor_hidden(hidden: bool) {
+    #[cfg(target_os = "macos")]
+    platform::set_system_cursor_hidden(hidden);
+    #[cfg(not(target_os = "macos"))]
+    let _ = hidden;
+}
 
 /// 当前鼠标位置的全局物理像素坐标（macOS 接入 CGEvent；其他平台由应用层兜底）。
 #[cfg(target_os = "macos")]

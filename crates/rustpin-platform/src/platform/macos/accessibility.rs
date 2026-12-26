@@ -36,11 +36,6 @@ const AX_VALUE_CGSIZE_TYPE: u32 = 2;
 
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {
-    static kAXWindowsAttribute: CFStringRef;
-    static kAXChildrenAttribute: CFStringRef;
-    static kAXPositionAttribute: CFStringRef;
-    static kAXSizeAttribute: CFStringRef;
-
     fn AXIsProcessTrusted() -> bool;
     fn AXIsProcessTrustedWithOptions(options: CFDictionaryRef) -> bool;
     fn AXUIElementCreateApplication(pid: i32) -> AXUIElementRef;
@@ -129,7 +124,7 @@ pub fn collect_window_elements(
         if app.is_null() {
             continue;
         }
-        let windows = unsafe { copy_attr(app, kAXWindowsAttribute) };
+        let windows = unsafe { copy_attr(app, "AXWindows") };
         if windows.is_null() {
             unsafe { CFRelease(app) };
             continue;
@@ -173,9 +168,12 @@ pub fn collect_window_elements(
     results
 }
 
-unsafe fn copy_attr(element: AXUIElementRef, attribute: CFStringRef) -> CFTypeRef {
+unsafe fn copy_attr(element: AXUIElementRef, attribute_name: &'static str) -> CFTypeRef {
+    let attribute = CFString::from_static_string(attribute_name);
     let mut value: CFTypeRef = ptr::null();
-    if unsafe { AXUIElementCopyAttributeValue(element, attribute, &mut value) } == 0
+    if unsafe {
+        AXUIElementCopyAttributeValue(element, attribute.as_CFTypeRef().cast(), &mut value)
+    } == 0
         && !value.is_null()
     {
         value
@@ -218,8 +216,8 @@ unsafe fn ax_window_id(element: AXUIElementRef, out: &mut u32) -> bool {
 unsafe fn frame_of(element: AXUIElementRef) -> Option<(f64, f64, f64, f64)> {
     let (pos_val, size_val) = unsafe {
         (
-            copy_attr(element, kAXPositionAttribute),
-            copy_attr(element, kAXSizeAttribute),
+            copy_attr(element, "AXPosition"),
+            copy_attr(element, "AXSize"),
         )
     };
     if pos_val.is_null() || size_val.is_null() {
@@ -298,7 +296,7 @@ unsafe fn collect_bfs(
         }
 
         let children = unsafe {
-            let value = copy_attr(node, kAXChildrenAttribute);
+            let value = copy_attr(node, "AXChildren");
             if value.is_null() {
                 Vec::new()
             } else {

@@ -19,8 +19,11 @@ mod macos;
 pub use self::macos::hotkey_capture::{start_hotkey_capture, HotkeyCaptureGuard};
 #[cfg(target_os = "macos")]
 pub use self::macos::{
-    accessibility_preflight, cursor_position, is_key_down, open_screen_capture_settings,
-    poll_runtime_events, screen_capture_preflight, screen_capture_request,
+    accessibility_preflight, configure_overlay_window, configure_passthrough_window,
+    cursor_position, handle_second_instance, is_key_down, microphone_permission_state,
+    open_privacy_settings, open_screen_capture_settings, poll_runtime_events,
+    request_microphone_permission, screen_capture_preflight, screen_capture_request,
+    set_system_cursor_hidden,
 };
 #[cfg(target_os = "macos")]
 pub use self::macos::{

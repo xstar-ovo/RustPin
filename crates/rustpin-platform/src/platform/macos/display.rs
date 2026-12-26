@@ -98,3 +98,20 @@ pub fn cursor_position() -> (i32, i32) {
     let (x, y) = point_to_physical(point.x, point.y);
     (x.round() as i32, y.round() as i32)
 }
+
+static CURSOR_HIDDEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// 全局隐藏/恢复系统鼠标指针；按状态幂等配对，避免 hide/unhide 计数失衡。
+pub fn set_system_cursor_hidden(hidden: bool) {
+    use std::sync::atomic::Ordering;
+    if CURSOR_HIDDEN.swap(hidden, Ordering::SeqCst) == hidden {
+        return;
+    }
+    unsafe {
+        if hidden {
+            let _: () = objc2::msg_send![objc2::class!(NSCursor), hide];
+        } else {
+            let _: () = objc2::msg_send![objc2::class!(NSCursor), unhide];
+        }
+    }
+}

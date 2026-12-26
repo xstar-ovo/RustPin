@@ -26,8 +26,9 @@ use crate::traits::{
 };
 use crate::APP_IDENTITY;
 
-pub use display::{cursor_position, is_key_down};
+pub use display::{cursor_position, is_key_down, set_system_cursor_hidden};
 pub use hotkey::MacosHotKey;
+pub use instance::handle_second_instance;
 pub use instance::MacosInstance;
 pub use tray::{
     MacosTray, CAPTURE_DELAY_SECONDS, CMD_CAPTURE, CMD_DELAYED_CAPTURE_BASE, CMD_DEMO_CANVAS,
@@ -35,6 +36,7 @@ pub use tray::{
     CMD_IMAGE_EDITOR, CMD_OPEN_SAVE_DIR, CMD_PIN_CLIPBOARD, CMD_RECENT_COLOR_BASE,
     CMD_RECORD_SCREEN, CMD_RESTORE_PIN, CMD_SETTINGS, CMD_TOGGLE_PINS, CMD_UPDATE, WM_TRAY_ICON,
 };
+pub use window::{configure_overlay_window, configure_passthrough_window};
 
 const LAUNCH_AGENT_LABEL: &str = "com.xstar-ovo.rustshot";
 
@@ -430,4 +432,48 @@ pub fn poll_runtime_events() -> Vec<crate::RuntimeEvent> {
         }
     }
     out
+}
+
+/// 打开 macOS 隐私权限设置页（screen / accessibility / microphone）。
+pub fn open_privacy_settings(kind: &str) {
+    let anchor = match kind {
+        "screen" => "Privacy_ScreenCapture",
+        "accessibility" => "Privacy_Accessibility",
+        "microphone" => "Privacy_Microphone",
+        _ => return,
+    };
+    let _ = Command::new("open")
+        .arg(format!(
+            "x-apple.systempreferences:com.apple.preference.security?{anchor}"
+        ))
+        .spawn();
+}
+
+/// 查询麦克风授权状态。
+pub fn microphone_permission_state() -> crate::PermissionState {
+    use objc2_av_foundation::{AVAuthorizationStatus, AVCaptureDevice, AVMediaTypeAudio};
+    let Some(media_type) = (unsafe { AVMediaTypeAudio }) else {
+        return crate::PermissionState::Unknown;
+    };
+    match unsafe { AVCaptureDevice::authorizationStatusForMediaType(media_type) } {
+        AVAuthorizationStatus::Authorized => crate::PermissionState::Authorized,
+        AVAuthorizationStatus::NotDetermined => crate::PermissionState::NotDetermined,
+        AVAuthorizationStatus::Denied | AVAuthorizationStatus::Restricted => {
+            crate::PermissionState::Denied
+        }
+        _ => crate::PermissionState::Unknown,
+    }
+}
+
+/// 请求麦克风权限（系统弹窗由 TCC 展示，结果通过状态轮询刷新）。
+pub fn request_microphone_permission() {
+    use objc2::runtime::Bool;
+    use objc2_av_foundation::{AVCaptureDevice, AVMediaTypeAudio};
+    let Some(media_type) = (unsafe { AVMediaTypeAudio }) else {
+        return;
+    };
+    let handler = block2::RcBlock::new(move |_granted: Bool| {});
+    unsafe {
+        AVCaptureDevice::requestAccessForMediaType_completionHandler(media_type, &handler);
+    }
 }

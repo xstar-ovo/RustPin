@@ -1095,6 +1095,8 @@ fn main() {
         Ok(lock) => lock,
         Err(PlatformError::AlreadyRunning) => {
             warn!("RustPin is already running");
+            #[cfg(target_os = "macos")]
+            rustpin_platform::handle_second_instance();
             return;
         }
         Err(err) => {

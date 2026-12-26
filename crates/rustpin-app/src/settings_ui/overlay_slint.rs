@@ -5,6 +5,45 @@ use std::time::{Duration, Instant};
 use super::super::*;
 use crate::overlay::{notify_controller_done, OverlayEffects, OverlayKey, OverlayShared};
 
+#[cfg(target_os = "macos")]
+fn macos_ns_view(win: &slint::Window) -> Option<*mut std::ffi::c_void> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match HasWindowHandle::window_handle(&win.window_handle())
+        .ok()?
+        .as_raw()
+    {
+        RawWindowHandle::AppKit(h) => Some(h.ns_view.as_ptr().cast()),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn configure_overlay_window_when_ready(win: &OverlayWindow) {
+    if let Some(view) = macos_ns_view(win.window()) {
+        rustpin_platform::configure_overlay_window(view);
+        return;
+    }
+    schedule_overlay_configure(win.as_weak(), 12);
+}
+
+#[cfg(target_os = "macos")]
+fn schedule_overlay_configure(weak: slint::Weak<OverlayWindow>, attempts: u8) {
+    if attempts == 0 {
+        warn!("无法获取 OverlayWindow 原生句柄，跳过 macOS 蒙层层级配置");
+        return;
+    }
+    slint::Timer::single_shot(Duration::from_millis(25), move || {
+        let Some(win) = weak.upgrade() else {
+            return;
+        };
+        if let Some(view) = macos_ns_view(win.window()) {
+            rustpin_platform::configure_overlay_window(view);
+        } else {
+            schedule_overlay_configure(win.as_weak(), attempts - 1);
+        }
+    });
+}
+
 /// 鼠标高频移动时的帧上传最小间隔（~60Hz），防止高回报率鼠标连续触发全屏纹理上传。
 const MOVE_SYNC_INTERVAL: Duration = Duration::from_millis(16);
 
@@ -38,6 +77,7 @@ fn recycle_overlay_slot(slot: OverlaySlot) {
     slot.refresh_timer.stop();
     slot.refresh_tip_timer.stop();
     slot.sync_timer.stop();
+    rustpin_platform::set_system_cursor_hidden(false);
     let mut recycled = Vec::with_capacity(slot.entries.len());
     for entry in slot.entries {
         let _ = entry.win.hide();
@@ -205,6 +245,7 @@ fn sync_overlay_windows(id: u64) {
         }
     }
 
+    rustpin_platform::set_system_cursor_hidden(cursor_kind == 9);
     update_ocr_anim_timer(id, anim_active);
     let want_tip = shared
         .lock()
@@ -713,6 +754,8 @@ pub(in super::super) fn open_overlay_on_slint_thread(shared: Arc<Mutex<OverlaySh
             error!("显示 OverlayWindow 失败 (monitor {idx}): {err}");
             continue;
         }
+        #[cfg(target_os = "macos")]
+        configure_overlay_window_when_ready(&entry.win);
         if idx == focus_idx {
             entry.win.invoke_focus_input();
         }

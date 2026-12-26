@@ -340,6 +340,44 @@ fn edge_rects(rect: PhysicalRect) -> [(i32, i32, u32, u32); 4] {
     ]
 }
 
+#[cfg(target_os = "macos")]
+fn macos_ns_view(win: &slint::Window) -> Option<*mut std::ffi::c_void> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match HasWindowHandle::window_handle(&win.window_handle())
+        .ok()?
+        .as_raw()
+    {
+        RawWindowHandle::AppKit(h) => Some(h.ns_view.as_ptr().cast()),
+        _ => None,
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn configure_passthrough_window_when_ready(win: &HollowEdgeWindow) {
+    if let Some(view) = macos_ns_view(win.window()) {
+        rustpin_platform::configure_passthrough_window(view);
+        return;
+    }
+    schedule_passthrough_configure(win.as_weak(), 12);
+}
+
+#[cfg(target_os = "macos")]
+fn schedule_passthrough_configure(weak: slint::Weak<HollowEdgeWindow>, attempts: u8) {
+    if attempts == 0 {
+        return;
+    }
+    slint::Timer::single_shot(std::time::Duration::from_millis(25), move || {
+        let Some(win) = weak.upgrade() else {
+            return;
+        };
+        if let Some(view) = macos_ns_view(win.window()) {
+            rustpin_platform::configure_passthrough_window(view);
+        } else {
+            schedule_passthrough_configure(win.as_weak(), attempts - 1);
+        }
+    });
+}
+
 pub(super) fn show_hollow_frame_on_slint_thread(
     id: u64,
     rect: PhysicalRect,
@@ -406,6 +444,8 @@ pub(super) fn show_hollow_frame_on_slint_thread(
                 continue;
             }
             let _ = apply_passthrough_noactivate_styles(win.window(), false);
+            #[cfg(target_os = "macos")]
+            configure_passthrough_window_when_ready(&win);
         }
 
         SLINT_CTX.with(|slot| {
