@@ -23,8 +23,8 @@ pub use error::PlatformError;
 pub use filter::parse_file_filter;
 pub use hotkey_parse::{
     format_hotkey, format_hotkey_display, format_hotkey_with_meta, format_mouse_hotkey,
-    format_system_hotkey, parse_hotkey, parse_system_hotkey, HotKeyModifiers, HotKeyTrigger,
-    MouseButtonKey, ParsedHotKey, DEFAULT_CAPTURE_HOTKEY, DEFAULT_PIN_HOTKEY,
+    format_system_hotkey, parse_hotkey, parse_system_hotkey, shortcut_hint, HotKeyModifiers,
+    HotKeyTrigger, MouseButtonKey, ParsedHotKey, DEFAULT_CAPTURE_HOTKEY, DEFAULT_PIN_HOTKEY,
     DEFAULT_QUICK_COPY_HOTKEY, DEFAULT_TOGGLE_PINS_HOTKEY, HOTKEY_CAPTURE_ID,
     HOTKEY_DELAYED_CAPTURE_ID, HOTKEY_DEMO_CANVAS_ID, HOTKEY_FULLSCREEN_ID, HOTKEY_IMAGE_EDITOR_ID,
     HOTKEY_OPEN_HISTORY_ID, HOTKEY_PIN_ID, HOTKEY_QUICK_COPY_ID, HOTKEY_RECORD_ID,

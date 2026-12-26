@@ -73,15 +73,20 @@ pub struct SystemShortcuts {
     pub rec_hud: String,
 }
 
+#[cfg(target_os = "macos")]
+const PRIMARY_MODIFIER: &str = "Cmd";
+#[cfg(not(target_os = "macos"))]
+const PRIMARY_MODIFIER: &str = "Ctrl";
+
 impl Default for SystemShortcuts {
     fn default() -> Self {
         Self {
-            copy: "Ctrl+C".into(),
-            save: "Ctrl+S".into(),
-            undo: "Ctrl+Z".into(),
-            redo: "Ctrl+Y".into(),
+            copy: format!("{PRIMARY_MODIFIER}+C"),
+            save: format!("{PRIMARY_MODIFIER}+S"),
+            undo: format!("{PRIMARY_MODIFIER}+Z"),
+            redo: format!("{PRIMARY_MODIFIER}+Y"),
             pin: "F2".into(),
-            select_all: "Ctrl+A".into(),
+            select_all: format!("{PRIMARY_MODIFIER}+A"),
             toggle_snap: "Tab".into(),
             restore_selection: "R".into(),
             repeat_selection: "Shift+R".into(),
@@ -395,6 +400,15 @@ pub fn reset_system_shortcuts(cfg: &mut AppConfig) {
     cfg.sys_shortcuts = SystemShortcuts::default();
 }
 
+/// macOS 应用内快捷键把 Command 合并进 ctrl 布尔传递，匹配/冲突检测时将 Cmd 视作 Ctrl。
+fn system_modifier_key(modifiers: HotKeyModifiers) -> HotKeyModifiers {
+    #[cfg(target_os = "macos")]
+    if modifiers.contains(HotKeyModifiers::META) {
+        return HotKeyModifiers((modifiers.0 & !HotKeyModifiers::META.0) | HotKeyModifiers::CTRL.0);
+    }
+    modifiers
+}
+
 /// 检查为 `target_id` 绑定 `candidate` 是否与同作用域或冲突作用域的其他已绑定项重复，返回冲突项名称。
 pub fn find_shortcut_conflict(
     cfg: &AppConfig,
@@ -422,7 +436,17 @@ pub fn find_shortcut_conflict(
             parse_system_hotkey(existing)
         };
         if let Some(pe) = parsed_existing {
-            if pe.modifiers == parsed_cand.modifiers && pe.trigger == parsed_cand.trigger {
+            let cand_mod = if target.scope.requires_global_safety() {
+                parsed_cand.modifiers
+            } else {
+                system_modifier_key(parsed_cand.modifiers)
+            };
+            let existing_mod = if other.scope.requires_global_safety() {
+                pe.modifiers
+            } else {
+                system_modifier_key(pe.modifiers)
+            };
+            if cand_mod == existing_mod && pe.trigger == parsed_cand.trigger {
                 return Some(other.label);
             }
         }
@@ -435,7 +459,7 @@ pub fn matches_system_key(spec: &str, vk: u32, ctrl: bool, alt: bool, shift: boo
     let Some(parsed) = parse_system_hotkey(spec) else {
         return false;
     };
-    parsed.modifiers == HotKeyModifiers::from_flags(ctrl, alt, shift, false)
+    system_modifier_key(parsed.modifiers) == HotKeyModifiers::from_flags(ctrl, alt, shift, false)
         && parsed.trigger == HotKeyTrigger::Key(vk)
 }
 
@@ -450,7 +474,7 @@ pub fn matches_system_mouse(
     let Some(parsed) = parse_system_hotkey(spec) else {
         return false;
     };
-    parsed.modifiers == HotKeyModifiers::from_flags(ctrl, alt, shift, false)
+    system_modifier_key(parsed.modifiers) == HotKeyModifiers::from_flags(ctrl, alt, shift, false)
         && parsed.trigger == HotKeyTrigger::Mouse(button)
 }
 
@@ -521,6 +545,43 @@ mod tests {
             false,
             false
         ));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_defaults_use_command_and_match_merged_primary_modifier() {
+        let cfg = AppConfig::default();
+        assert_eq!(cfg.sys_shortcuts.copy, "Cmd+C");
+        assert_eq!(cfg.sys_shortcuts.save, "Cmd+S");
+        assert_eq!(cfg.sys_shortcuts.undo, "Cmd+Z");
+        assert_eq!(cfg.sys_shortcuts.redo, "Cmd+Y");
+        assert_eq!(cfg.sys_shortcuts.select_all, "Cmd+A");
+        assert_eq!(
+            rustpin_platform::format_hotkey_display("Cmd+Shift+R"),
+            "⌘⇧R"
+        );
+        assert_eq!(rustpin_platform::format_hotkey_display("Ctrl+C"), "⌃C");
+        // Slint 在 macOS 把 Command 并入 ctrl 布尔量；Cmd 与 Ctrl 配置应命中同一应用内事件。
+        assert!(matches_system_key("Cmd+C", b'C' as u32, true, false, false));
+        assert!(matches_system_key(
+            "Ctrl+C",
+            b'C' as u32,
+            true,
+            false,
+            false
+        ));
+        assert!(!matches_system_key(
+            "Cmd+C",
+            b'C' as u32,
+            false,
+            false,
+            false
+        ));
+        // 冲突检测按同样规则归一化，避免 Cmd+C 与 Ctrl+C 共存时互相覆盖。
+        assert_eq!(
+            find_shortcut_conflict(&cfg, "sys_save", "Ctrl+C"),
+            Some("复制")
+        );
     }
 
     #[test]

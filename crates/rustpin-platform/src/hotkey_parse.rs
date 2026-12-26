@@ -162,12 +162,12 @@ impl ParsedHotKey {
         format_hotkey_display(&self.label)
     }
 
-    /// 将显示标签拆分为键帽数组（供悬浮 Tooltip 逐键帽绘制，如 `["Ctrl", "Z"]`）。
+    /// 将显示标签拆分为键帽数组（供悬浮 Tooltip 逐键帽绘制，如 `["Ctrl", "Z"]` / macOS `["⌘", "Z"]`）。
     pub fn display_keycaps(&self) -> Vec<String> {
-        self.display_label()
+        self.label
             .split('+')
-            .filter(|s| !s.is_empty())
-            .map(ToString::to_string)
+            .filter(|s| !s.trim().is_empty())
+            .map(macos_display_token)
             .collect()
     }
 }
@@ -493,17 +493,47 @@ fn display_token(token: &str) -> String {
     }
 }
 
-/// 将持久化快捷键字符串转换为界面展示文案（如 `Ctrl+MouseX1` → `Ctrl+鼠标侧键1`）。
+/// macOS 平台把修饰键映射为系统符号（Ctrl→⌃、Alt→⌥、Shift→⇧、Cmd→⌘）。
+fn macos_display_token(token: &str) -> String {
+    #[cfg(target_os = "macos")]
+    {
+        match token.trim().to_ascii_uppercase().as_str() {
+            "CTRL" | "CONTROL" => return "⌃".to_string(),
+            "ALT" | "OPTION" => return "⌥".to_string(),
+            "SHIFT" => return "⇧".to_string(),
+            "CMD" | "COMMAND" | "META" | "SUPER" => return "⌘".to_string(),
+            _ => {}
+        }
+    }
+    display_token(token)
+}
+
+/// 固定界面提示文案的平台化快捷键字符（macOS 使用 ⌘/⌥/⇧）。
+pub const fn shortcut_hint(win: &'static str, mac: &'static str) -> &'static str {
+    if cfg!(target_os = "macos") {
+        mac
+    } else {
+        win
+    }
+}
+
+/// 将持久化快捷键字符串转换为界面展示文案（如 `Ctrl+MouseX1` → `Ctrl+鼠标侧键1`；
+/// macOS 按平台习惯显示为 `⌘C`、`⌥⇧R`、`⌃滚轮` 等符号组合）。
 pub fn format_hotkey_display(spec: &str) -> String {
     let trimmed = spec.trim();
     if trimmed.is_empty() {
         return String::new();
     }
-    trimmed
+    let tokens = trimmed
         .split('+')
-        .map(display_token)
-        .collect::<Vec<_>>()
-        .join("+")
+        .filter(|s| !s.trim().is_empty())
+        .map(macos_display_token)
+        .collect::<Vec<_>>();
+    if cfg!(target_os = "macos") {
+        tokens.concat()
+    } else {
+        tokens.join("+")
+    }
 }
 
 #[cfg(test)]
@@ -520,11 +550,17 @@ mod tests {
         let x1 = parse_hotkey("Ctrl+MouseX1").expect("ctrl+x1");
         assert_eq!(x1.modifiers, HotKeyModifiers::CTRL);
         assert_eq!(x1.trigger, HotKeyTrigger::Mouse(MouseButtonKey::X1));
+        #[cfg(target_os = "macos")]
+        assert_eq!(x1.display_label(), "⌃鼠标侧键1");
+        #[cfg(not(target_os = "macos"))]
         assert_eq!(x1.display_label(), "Ctrl+鼠标侧键1");
 
         let btn6 = parse_hotkey("Alt+MouseBtn6").expect("alt+mouse6");
         assert_eq!(btn6.modifiers, HotKeyModifiers::ALT);
         assert_eq!(btn6.trigger, HotKeyTrigger::Mouse(MouseButtonKey::Extra(6)));
+        #[cfg(target_os = "macos")]
+        assert_eq!(btn6.display_label(), "⌥鼠标键6");
+        #[cfg(not(target_os = "macos"))]
         assert_eq!(btn6.display_label(), "Alt+鼠标键6");
 
         let f15 = parse_hotkey("F15").expect("f15 macro");
@@ -534,6 +570,15 @@ mod tests {
         let app1 = parse_hotkey("LaunchApp1").expect("launch app1 macro");
         assert_eq!(app1.vk, 0xB6);
         assert_eq!(app1.display_label(), "宏键1");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_displays_symbol_modifiers() {
+        assert_eq!(format_hotkey_display("Ctrl+Shift+R"), "⌃⇧R");
+        assert_eq!(format_hotkey_display("Cmd+Alt+C"), "⌘⌥C");
+        let parsed = parse_system_hotkey("Ctrl+Z").expect("ctrl+z");
+        assert_eq!(parsed.display_keycaps(), vec!["⌃", "Z"]);
     }
 
     #[test]

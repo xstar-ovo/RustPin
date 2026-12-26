@@ -282,21 +282,32 @@ impl ToolbarAction {
     pub fn dynamic_tooltip_parts(&self) -> (&'static str, Vec<String>) {
         let sc = crate::config::current_system_shortcuts();
         let keycaps = |spec: &str| -> Vec<String> {
-            rustpin_platform::format_hotkey_display(spec)
-                .split('+')
-                .filter(|s| !s.is_empty())
-                .map(ToString::to_string)
-                .collect()
+            rustpin_platform::parse_system_hotkey(spec)
+                .or_else(|| rustpin_platform::parse_hotkey(spec))
+                .map(|parsed| parsed.display_keycaps())
+                .unwrap_or_default()
         };
         let static_caps =
             |arr: &[&str]| -> Vec<String> { arr.iter().map(|s| (*s).to_string()).collect() };
         match self {
             Self::Tool(ToolKind::Shape) => ("形状", Vec::new()),
             Self::Tool(ToolKind::Pen) => ("画笔", Vec::new()),
-            Self::Tool(ToolKind::Arrow) => ("箭头", static_caps(&["Shift", "3"])),
-            Self::Tool(ToolKind::Polyline) => ("折线", static_caps(&["Shift", "2"])),
-            Self::Tool(ToolKind::Text) => ("文本", static_caps(&["Shift", "8"])),
-            Self::Tool(ToolKind::Watermark) => ("水印", static_caps(&["Shift", "-"])),
+            Self::Tool(ToolKind::Arrow) => (
+                "箭头",
+                static_caps(&[rustpin_platform::shortcut_hint("Shift", "⇧"), "3"]),
+            ),
+            Self::Tool(ToolKind::Polyline) => (
+                "折线",
+                static_caps(&[rustpin_platform::shortcut_hint("Shift", "⇧"), "2"]),
+            ),
+            Self::Tool(ToolKind::Text) => (
+                "文本",
+                static_caps(&[rustpin_platform::shortcut_hint("Shift", "⇧"), "8"]),
+            ),
+            Self::Tool(ToolKind::Watermark) => (
+                "水印",
+                static_caps(&[rustpin_platform::shortcut_hint("Shift", "⇧"), "-"]),
+            ),
             Self::Tool(ToolKind::Step) => ("序列号", Vec::new()),
             Self::Tool(ToolKind::Mosaic) => ("马赛克", Vec::new()),
             Self::Tool(ToolKind::Eraser) => ("橡皮擦", Vec::new()),

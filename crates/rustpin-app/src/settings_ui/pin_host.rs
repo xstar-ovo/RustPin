@@ -297,6 +297,7 @@ fn show_pin_menu_on_slint_thread(id: u64, lx: f32, ly: f32) {
                 return;
             }
         };
+        m.set_is_macos(cfg!(target_os = "macos"));
         let target_rc = SLINT_CTX.with(|slot| {
             slot.borrow()
                 .as_ref()

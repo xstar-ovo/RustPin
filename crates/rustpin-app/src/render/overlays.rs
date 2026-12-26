@@ -852,13 +852,17 @@ pub(super) fn compute_shortcut_guide_layout(
         rows.push((ruler_lbl, "开关屏幕像素标尺"));
     }
     let color_lbl = rustpin_platform::format_hotkey_display(&sc.copy_color);
+    let shift_label = rustpin_platform::shortcut_hint("Shift", "⇧");
     let color_pair = if color_lbl.is_empty() {
-        "Shift".to_string()
+        shift_label.to_string()
     } else {
-        format!("Shift / {color_lbl}")
+        format!("{shift_label} / {color_lbl}")
     };
     rows.push((color_pair, "切换色值格式 / 复制色值"));
-    rows.push(("方向键".into(), "微调选区（Shift 调大小）"));
+    rows.push((
+        "方向键".into(),
+        rustpin_platform::shortcut_hint("微调选区（Shift 调大小）", "微调选区（⇧ 调大小）"),
+    ));
     let all_lbl = rustpin_platform::format_hotkey_display(&sc.select_all);
     if !all_lbl.is_empty() {
         rows.push((all_lbl, "全屏选中"));
@@ -1176,7 +1180,11 @@ pub(super) fn draw_magnifier(
         y: div_y + (4.0 * scale).round() as i32,
         width: panel_w - pad * 2,
         height: (16.0 * scale).round() as i32,
-        text: "Shift 切换 · C 取色 · Ctrl+S 保存".into(),
+        text: rustpin_platform::shortcut_hint(
+            "Shift 切换 · C 取色 · Ctrl+S 保存",
+            "⇧ 切换 · C 取色 · ⌘S 保存",
+        )
+        .into(),
         style: TextStyle::UiCaption,
         align: TextAlign::Center,
         color: TEXT_HINT,

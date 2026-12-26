@@ -77,7 +77,14 @@ impl EditorControl {
             )),
             Self::Minimize => Some(("最小化", &[])),
             Self::Close => Some(("关闭", &["Esc"])),
-            Self::ZoomReset => Some(("切换适应窗口 / 100%", &["Ctrl+0"])),
+            Self::ZoomReset => Some((
+                "切换适应窗口 / 100%",
+                if cfg!(target_os = "macos") {
+                    &["⌘0"]
+                } else {
+                    &["Ctrl+0"]
+                },
+            )),
             Self::Tool(EditorTool::StripCut) => Some(("条带裁切（再次点击切回拖动）", &[])),
             Self::Tool(EditorTool::RectCrop) => Some(("框选裁剪（再次点击切回拖动）", &[])),
             Self::Tool(EditorTool::Annotate(ToolKind::Shape)) => Some(("图形标注", &[])),
@@ -87,12 +94,47 @@ impl EditorControl {
             Self::Tool(EditorTool::Annotate(ToolKind::Text)) => Some(("文字", &[])),
             Self::Tool(EditorTool::Annotate(ToolKind::Step)) => Some(("序号", &[])),
             Self::Tool(EditorTool::Annotate(ToolKind::Eraser)) => Some(("橡皮擦", &[])),
-            Self::Undo => Some(("撤销", &["Ctrl+Z"])),
-            Self::Redo => Some(("重做", &["Ctrl+Y"])),
-            Self::ImportImage => Some(("导入图片（也支持直接拖入窗口）", &["Ctrl+O"])),
+            Self::Undo => Some((
+                "撤销",
+                if cfg!(target_os = "macos") {
+                    &["⌘Z"]
+                } else {
+                    &["Ctrl+Z"]
+                },
+            )),
+            Self::Redo => Some((
+                "重做",
+                if cfg!(target_os = "macos") {
+                    &["⌘Y"]
+                } else {
+                    &["Ctrl+Y"]
+                },
+            )),
+            Self::ImportImage => Some((
+                "导入图片（也支持直接拖入窗口）",
+                if cfg!(target_os = "macos") {
+                    &["⌘O"]
+                } else {
+                    &["Ctrl+O"]
+                },
+            )),
             Self::Pin => Some(("贴图到桌面", &[])),
-            Self::Save => Some(("保存图片", &["Ctrl+S"])),
-            Self::Copy => Some(("复制图片", &["Ctrl+C"])),
+            Self::Save => Some((
+                "保存图片",
+                if cfg!(target_os = "macos") {
+                    &["⌘S"]
+                } else {
+                    &["Ctrl+S"]
+                },
+            )),
+            Self::Copy => Some((
+                "复制图片",
+                if cfg!(target_os = "macos") {
+                    &["⌘C"]
+                } else {
+                    &["Ctrl+C"]
+                },
+            )),
             Self::StyleShapeRect => Some(("矩形", &[])),
             Self::StyleShapeEllipse => Some(("椭圆", &[])),
             Self::StyleShapeFilled => Some(("切换填充 / 描边", &[])),
@@ -914,7 +956,11 @@ pub fn render_empty_editor_to_backbuffer(
             y: h - layout.footer_h,
             width: (w - pad_x * 2).max(120),
             height: layout.footer_h,
-            text: "等待导入图片 · 快捷键 Ctrl+O 打开本地图片，Esc 关闭窗口".into(),
+            text: rustpin_platform::shortcut_hint(
+                "等待导入图片 · 快捷键 Ctrl+O 打开本地图片，Esc 关闭窗口",
+                "等待导入图片 · 快捷键 ⌘O 打开本地图片，Esc 关闭窗口",
+            )
+            .into(),
             style: TextStyle::UiRegular,
             align: TextAlign::Center,
             color: TEXT_HINT,

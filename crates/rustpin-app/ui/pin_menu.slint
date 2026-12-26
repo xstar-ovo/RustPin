@@ -98,6 +98,7 @@ export component PinMenuWindow inherits Window {
     height: menu-layout.preferred-height + 12px;
 
     in-out property <bool> dark-mode: false;
+    in-out property <bool> is-macos: false;
     changed dark-mode => { Palette.dark = self.dark-mode; }
 
     in-out property <bool> is-topmost: true;
@@ -139,13 +140,13 @@ export component PinMenuWindow inherits Window {
 
                 PinMenuRow {
                     label: "复制图片";
-                    shortcut: "Ctrl+C";
+                    shortcut: root.is-macos ? "⌘C" : "Ctrl+C";
                     clicked => { root.action("copy"); }
                 }
 
                 PinMenuRow {
                     label: "保存为 PNG";
-                    shortcut: "Ctrl+S";
+                    shortcut: root.is-macos ? "⌘S" : "Ctrl+S";
                     clicked => { root.action("save"); }
                 }
 
@@ -200,7 +201,7 @@ export component PinMenuWindow inherits Window {
 
                         PinMenuRow {
                             label: "向左旋转 90°";
-                            shortcut: "Shift+R";
+                            shortcut: root.is-macos ? "⇧R" : "Shift+R";
                             clicked => { root.action("rotate_ccw"); }
                         }
 
@@ -251,7 +252,7 @@ export component PinMenuWindow inherits Window {
                                 }
 
                                 Text {
-                                    text: "Ctrl+滚轮";
+                                    text: root.is-macos ? "⌘滚轮" : "Ctrl+滚轮";
                                     font-size: 12px;
                                     color: Palette.text-muted;
                                 }

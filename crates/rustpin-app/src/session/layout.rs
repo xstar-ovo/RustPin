@@ -239,12 +239,32 @@ impl CaptureSession {
         );
         let items = match self.toolbar_menu {
             ToolbarMenu::ArrowGroup => [
-                (ToolKind::Arrow, "箭头", "Shift+3", r0),
-                (ToolKind::Polyline, "折线", "Shift+2", r1),
+                (
+                    ToolKind::Arrow,
+                    "箭头",
+                    rustpin_platform::shortcut_hint("Shift+3", "⇧3"),
+                    r0,
+                ),
+                (
+                    ToolKind::Polyline,
+                    "折线",
+                    rustpin_platform::shortcut_hint("Shift+2", "⇧2"),
+                    r1,
+                ),
             ],
             ToolbarMenu::TextGroup => [
-                (ToolKind::Text, "文本", "Shift+8", r0),
-                (ToolKind::Watermark, "水印", "Shift+-", r1),
+                (
+                    ToolKind::Text,
+                    "文本",
+                    rustpin_platform::shortcut_hint("Shift+8", "⇧8"),
+                    r0,
+                ),
+                (
+                    ToolKind::Watermark,
+                    "水印",
+                    rustpin_platform::shortcut_hint("Shift+-", "⇧-"),
+                    r1,
+                ),
             ],
             ToolbarMenu::None | ToolbarMenu::Qr => return None,
         };
