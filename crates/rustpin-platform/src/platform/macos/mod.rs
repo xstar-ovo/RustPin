@@ -1,4 +1,4 @@
-//! macOS 平台具体实现（`flock` / `arboard` / `rfd` / `xcap` / `global-hotkey` / `tray-icon`）。
+//! macOS 平台具体实现（`flock` / `arboard` / `rfd` / CoreGraphics / `global-hotkey` / `tray-icon`）。
 
 mod accessibility;
 mod clipboard;

@@ -17,6 +17,7 @@ use core_graphics::geometry::{CGPoint, CGSize};
 use rustpin_core::PhysicalRect;
 
 use super::display;
+use super::window::cg_visible_windows;
 
 const MAX_AX_WINDOWS: usize = 8;
 const MAX_ELEMENTS_PER_WINDOW: usize = 800;
@@ -94,14 +95,10 @@ pub fn collect_window_elements(
         return results;
     }
 
-    let pid_by_handle: HashMap<isize, u32> = xcap::Window::all()
-        .map(|windows| {
-            windows
-                .into_iter()
-                .filter_map(|win| Some((win.id().ok()? as isize, win.pid().ok()?)))
-                .collect()
-        })
-        .unwrap_or_default();
+    let pid_by_handle: HashMap<isize, u32> = cg_visible_windows()
+        .into_iter()
+        .map(|win| (win.id as isize, win.pid))
+        .collect();
     if pid_by_handle.is_empty() {
         return results;
     }
