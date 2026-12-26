@@ -1,38 +1,39 @@
-//! macOS 显示器枚举实现（复用跨平台 `xcap::Monitor`）。
+//! macOS 显示器枚举实现（CoreGraphics，坐标统一为物理像素）。
 
+use core_graphics::display::CGDisplay;
 use rustpin_core::{MonitorInfo, PhysicalRect};
-use xcap::Monitor;
 
 use crate::error::PlatformError;
 
 pub fn enumerate_monitors() -> Result<Vec<MonitorInfo>, PlatformError> {
-    let all = Monitor::all().map_err(|e| PlatformError::Native(e.to_string()))?;
-    let mut monitors = Vec::with_capacity(all.len());
-    for monitor in all {
-        let x = monitor
-            .x()
-            .map_err(|e| PlatformError::Native(e.to_string()))?;
-        let y = monitor
-            .y()
-            .map_err(|e| PlatformError::Native(e.to_string()))?;
-        let width = monitor
-            .width()
-            .map_err(|e| PlatformError::Native(e.to_string()))?;
-        let height = monitor
-            .height()
-            .map_err(|e| PlatformError::Native(e.to_string()))?;
-        if width == 0 || height == 0 {
+    let ids = CGDisplay::active_displays()
+        .map_err(|e| PlatformError::Native(format!("CGGetActiveDisplayList failed: {e}")))?;
+    let main_id = CGDisplay::main().id;
+    let mut monitors = Vec::with_capacity(ids.len());
+    for id in ids {
+        let display = CGDisplay::new(id);
+        let bounds = display.bounds();
+        let points_w = bounds.size.width;
+        let points_h = bounds.size.height;
+        let pixels_w = display.pixels_wide();
+        let pixels_h = display.pixels_high();
+        if points_w <= 0.0 || points_h <= 0.0 || pixels_w == 0 || pixels_h == 0 {
             continue;
         }
-        let scale = monitor.scale_factor().unwrap_or(1.0).max(1.0);
-        let name = monitor.name().unwrap_or_default();
-        let is_primary = monitor.is_primary().unwrap_or(false);
+        let scale = (pixels_w as f64 / points_w).max(1.0);
+        let physical_w = (points_w * scale).round().max(1.0) as u32;
+        let physical_h = (points_h * scale).round().max(1.0) as u32;
         monitors.push(MonitorInfo {
             id: 0,
-            name,
-            bounds: PhysicalRect::new(x, y, width, height),
+            name: format!("Display {id}"),
+            bounds: PhysicalRect::new(
+                (bounds.origin.x * scale).round() as i32,
+                (bounds.origin.y * scale).round() as i32,
+                physical_w,
+                physical_h,
+            ),
             dpi: (scale * 96.0).round() as u32,
-            is_primary,
+            is_primary: id == main_id,
         });
     }
     monitors.sort_by_key(|m| (!m.is_primary, m.bounds.x, m.bounds.y));
