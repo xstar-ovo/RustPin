@@ -1,9 +1,11 @@
 //! macOS 平台具体实现（`flock` / `arboard` / `rfd` / `xcap` / `global-hotkey` / `tray-icon`）。
 
+mod accessibility;
 mod clipboard;
 mod dialog;
 mod display;
 mod hotkey;
+pub(crate) mod hotkey_capture;
 mod instance;
 mod tray;
 mod window;
@@ -24,6 +26,7 @@ use crate::traits::{
 };
 use crate::APP_IDENTITY;
 
+pub use display::{cursor_position, is_key_down};
 pub use hotkey::MacosHotKey;
 pub use instance::MacosInstance;
 pub use tray::{
@@ -53,11 +56,12 @@ impl ClipboardService for MacosPlatform {
     }
 
     fn start_clipboard_listener(&self, _owner: WindowHandle) -> Result<(), PlatformError> {
-        // 后续 macOS 通过 NSPasteboard changeCount 轮询接入。
-        Err(PlatformError::Unsupported("clipboard listener"))
+        clipboard::start_listener()
     }
 
-    fn stop_clipboard_listener(&self, _owner: WindowHandle) {}
+    fn stop_clipboard_listener(&self, _owner: WindowHandle) {
+        clipboard::stop_listener();
+    }
 }
 
 impl DialogService for MacosPlatform {
@@ -121,10 +125,9 @@ impl WindowService for MacosPlatform {
     fn collect_window_elements(
         &self,
         targets: &[(isize, PhysicalRect)],
-        _cancel: &AtomicBool,
+        cancel: &AtomicBool,
     ) -> Vec<Vec<PhysicalRect>> {
-        // macOS Accessibility 控件树采集将在阶段 3 权限引导落地后按需补齐。
-        vec![Vec::new(); targets.len()]
+        accessibility::collect_window_elements(targets, cancel)
     }
 }
 
@@ -368,6 +371,10 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (year, m as u32, d as u32)
 }
 
+pub fn accessibility_preflight() -> bool {
+    accessibility::is_trusted()
+}
+
 pub fn screen_capture_preflight() -> bool {
     core_graphics::access::ScreenCaptureAccess.preflight()
 }
@@ -391,6 +398,9 @@ pub fn poll_runtime_events() -> Vec<crate::RuntimeEvent> {
     use crate::RuntimeEvent;
 
     let mut out = Vec::new();
+    if clipboard::poll_changed() {
+        out.push(RuntimeEvent::ClipboardUpdated);
+    }
     while let Ok(event) = GlobalHotKeyEvent::receiver().try_recv() {
         if event.state() == global_hotkey::HotKeyState::Pressed {
             if let Some(id) = hotkey::MacosHotKey::lookup_id(event.id()) {

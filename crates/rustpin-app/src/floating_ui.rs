@@ -344,12 +344,16 @@ impl Drop for GlobalEscGuard {
 
 /// 非 Windows 平台的全局 Esc 守卫占位实现（待接入 macOS 全局热键/事件监听）。
 #[cfg(not(target_os = "windows"))]
-pub(crate) struct GlobalEscGuard;
+pub(crate) struct GlobalEscGuard {
+    was_down: bool,
+}
 
 #[cfg(not(target_os = "windows"))]
 impl GlobalEscGuard {
     pub(crate) fn register(_owner: WindowHandle, _hotkey_id: i32) -> Self {
-        Self
+        Self {
+            was_down: rustpin_platform::is_key_down(53),
+        }
     }
 
     pub(crate) fn is_hotkey_registered(&self) -> bool {
@@ -357,7 +361,10 @@ impl GlobalEscGuard {
     }
 
     pub(crate) fn poll_fallback_pressed(&mut self) -> bool {
-        false
+        let down = rustpin_platform::is_key_down(53);
+        let pressed = down && !self.was_down;
+        self.was_down = down;
+        pressed
     }
 }
 

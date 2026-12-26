@@ -221,6 +221,7 @@ fn vk_to_code(vk: u32) -> Option<Code> {
         0xC0 => Code::Backquote,
         0xBF => Code::Slash,
         0xDC => Code::Backslash,
+        0x0D => Code::Enter,
         _ => return None,
     })
 }

@@ -1,6 +1,7 @@
 //! macOS 剪贴板读写实现（基于 `arboard`，复用项目统一 BGRA 帧布局）。
 
 use std::borrow::Cow;
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 
 use arboard::{Clipboard, ImageData};
 use rustpin_core::{CapturedFrame, PhysicalRect};
@@ -58,4 +59,30 @@ pub fn read_content() -> Result<Option<ClipboardContent>, PlatformError> {
         }
     }
     Ok(None)
+}
+
+static LISTENING: AtomicBool = AtomicBool::new(false);
+static LAST_CHANGE_COUNT: AtomicIsize = AtomicIsize::new(-1);
+
+fn pasteboard_change_count() -> isize {
+    objc2_app_kit::NSPasteboard::generalPasteboard().changeCount()
+}
+
+pub fn start_listener() -> Result<(), PlatformError> {
+    LAST_CHANGE_COUNT.store(pasteboard_change_count(), Ordering::SeqCst);
+    LISTENING.store(true, Ordering::SeqCst);
+    Ok(())
+}
+
+pub fn stop_listener() {
+    LISTENING.store(false, Ordering::SeqCst);
+}
+
+pub fn poll_changed() -> bool {
+    if !LISTENING.load(Ordering::SeqCst) {
+        return false;
+    }
+    let current = pasteboard_change_count();
+    let last = LAST_CHANGE_COUNT.swap(current, Ordering::SeqCst);
+    last != -1 && current != last
 }

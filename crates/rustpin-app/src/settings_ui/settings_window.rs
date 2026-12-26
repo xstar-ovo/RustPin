@@ -9,10 +9,10 @@ use rustpin_ocr::{
     AiVisionOcrEngine,
 };
 use rustpin_platform::{
-    format_hotkey, format_hotkey_display, format_mouse_hotkey, format_system_hotkey,
-    is_builtin_admin_account, is_process_elevated, pick_file_dialog, pick_folder_dialog,
-    save_file_dialog, spawn_elevated, start_hotkey_capture, write_text_to_clipboard,
-    HotkeyCaptureEvent, WindowHandle,
+    format_hotkey, format_hotkey_display, format_hotkey_with_meta, format_mouse_hotkey,
+    format_system_hotkey, is_builtin_admin_account, is_process_elevated, pick_file_dialog,
+    pick_folder_dialog, save_file_dialog, spawn_elevated, start_hotkey_capture,
+    write_text_to_clipboard, HotkeyCaptureEvent, WindowHandle,
 };
 use slint::{Color, ComponentHandle};
 use tracing::warn;
@@ -440,6 +440,7 @@ pub(super) fn ensure_settings_window(
                         ctrl,
                         alt,
                         shift,
+                        meta: false,
                     },
                 );
             }
@@ -975,14 +976,17 @@ pub(super) fn apply_captured_hotkey_event(
             ctrl,
             alt,
             shift,
+            meta: meta_key,
         } => {
-            let formatted = if meta.scope.requires_global_safety() {
+            let formatted = if meta_key {
+                format_hotkey_with_meta(ctrl, alt, shift, true, vk)
+            } else if meta.scope.requires_global_safety() {
                 format_hotkey(ctrl, alt, shift, vk)
             } else {
                 format_system_hotkey(ctrl, alt, shift, vk)
             };
             let Some(spec) = formatted else {
-                win.set_notice_text("需搭配 Ctrl/Alt/Shift，或使用功能键 / 鼠标键".into());
+                win.set_notice_text("需搭配 Ctrl/Alt/Shift/Cmd，或使用功能键 / 鼠标键".into());
                 win.set_notice_is_error(true);
                 return;
             };

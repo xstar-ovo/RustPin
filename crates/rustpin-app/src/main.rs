@@ -1307,6 +1307,9 @@ fn on_runtime_events_timer() {
             RuntimeEvent::HotkeyPressed(id) => {
                 controller_bus::send(ControllerMsg::HotkeyPressed(id));
             }
+            RuntimeEvent::ClipboardUpdated => {
+                controller_bus::send(ControllerMsg::ClipboardUpdated);
+            }
             RuntimeEvent::TrayLeftClick => {
                 controller_bus::send(ControllerMsg::TrayLeftClick);
             }

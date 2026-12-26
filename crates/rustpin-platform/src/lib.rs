@@ -60,6 +60,7 @@ pub use platform::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeEvent {
     HotkeyPressed(i32),
+    ClipboardUpdated,
     TrayLeftClick,
     TrayRightClick,
     TrayCommand(usize),
@@ -73,6 +74,17 @@ pub fn screen_capture_preflight() -> bool {
 
 #[cfg(not(target_os = "macos"))]
 pub fn screen_capture_preflight() -> bool {
+    true
+}
+
+/// 是否已获得 macOS 辅助功能（Accessibility）权限；其他平台恒为 `true`。
+#[cfg(target_os = "macos")]
+pub fn accessibility_preflight() -> bool {
+    platform::accessibility_preflight()
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn accessibility_preflight() -> bool {
     true
 }
 
@@ -95,6 +107,27 @@ pub fn open_screen_capture_settings() {
 
 #[cfg(not(target_os = "macos"))]
 pub fn open_screen_capture_settings() {}
+
+/// 当前鼠标位置的全局物理像素坐标（macOS 接入 CGEvent；其他平台由应用层兜底）。
+#[cfg(target_os = "macos")]
+pub fn cursor_position() -> (i32, i32) {
+    platform::cursor_position()
+}
+
+#[cfg(target_os = "macos")]
+pub fn is_key_down(keycode: u16) -> bool {
+    platform::is_key_down(keycode)
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn is_key_down(_keycode: u16) -> bool {
+    false
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn cursor_position() -> (i32, i32) {
+    (320, 220)
+}
 
 /// 轮询当前平台的全局热键 / 托盘 / 菜单事件（macOS 由 Slint 定时器驱动，其他平台为空）。
 #[cfg(target_os = "macos")]
@@ -171,6 +204,7 @@ pub enum HotkeyCaptureEvent {
         ctrl: bool,
         alt: bool,
         shift: bool,
+        meta: bool,
     },
     Mouse {
         button: MouseButtonKey,
@@ -182,10 +216,13 @@ pub enum HotkeyCaptureEvent {
     Cancel,
 }
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
+pub use platform::{start_hotkey_capture, HotkeyCaptureGuard};
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 pub struct HotkeyCaptureGuard;
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 impl HotkeyCaptureGuard {
     pub fn start(_callback: impl Fn(HotkeyCaptureEvent) + Send + Sync + 'static) -> Self {
         Self
@@ -193,6 +230,7 @@ impl HotkeyCaptureGuard {
 }
 
 /// 启动底层实时按键/鼠标捕获（用于设置中心快捷键录制，Drop 返回值即停止）。
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 pub fn start_hotkey_capture(
     callback: impl Fn(HotkeyCaptureEvent) + Send + Sync + 'static,
 ) -> HotkeyCaptureGuard {

@@ -16,9 +16,11 @@ pub use self::windows::{
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
+pub use self::macos::hotkey_capture::{start_hotkey_capture, HotkeyCaptureGuard};
+#[cfg(target_os = "macos")]
 pub use self::macos::{
-    open_screen_capture_settings, poll_runtime_events, screen_capture_preflight,
-    screen_capture_request,
+    accessibility_preflight, cursor_position, is_key_down, open_screen_capture_settings,
+    poll_runtime_events, screen_capture_preflight, screen_capture_request,
 };
 #[cfg(target_os = "macos")]
 pub use self::macos::{

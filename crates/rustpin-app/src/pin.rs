@@ -321,7 +321,7 @@ fn cursor_position() -> (i32, i32) {
 
 #[cfg(not(target_os = "windows"))]
 fn cursor_position() -> (i32, i32) {
-    (320, 220)
+    rustpin_platform::cursor_position()
 }
 
 /// 恢复最近一次关闭的贴图窗口。
