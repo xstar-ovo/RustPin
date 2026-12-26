@@ -3,7 +3,7 @@
 > 日期：2026-12-26
 > 目标平台：macOS 14+ / Apple Silicon（`aarch64-apple-darwin`），以 DMG 安装可用为准，不做正式平台发布（暂不要求签名/公证）。
 >
-> **实施状态（2026-12-26）**：P0 代码已落地（全局热键/托盘菜单与事件/SCK 抓屏与物理坐标/权限引导与通知/Info.plist/README/CI 非阻塞检查），`cargo check` 通过；**待重新打包 DMG 并做真实 GUI 验收**（权限授权、热键、托盘菜单、多屏混合缩放）。P1/P2 未开始。
+> **实施状态（2026-12-26 更新）**：P0 代码已落地；P1 已完成 OCR（Vision）、剪贴板历史（NSPasteboard.changeCount）、贴图光标位置（CGEvent）、窗口元素 AX 吸附、快捷键录制（NSEvent 本地监听 + Cmd/Meta/Enter）、蒙层刷新排除自身窗口（SCContentFilter）、MP4 视频录制（AVAssetWriter）；`cargo check` / `cargo test -p rustpin-platform` / `cargo test -p rustpin-app` / `cargo test -p rustpin-recorder` 通过。**录屏音频（系统声/麦克风）尚未接入**，macOS 录屏工具栏已隐藏音频开关并按纯视频 MP4 输出；P2 多数未做。**仍待重新打包 DMG 并做真实 GUI 验收**（权限授权、热键录制与触发、托盘菜单、AX 吸附授权、MP4 播放、多屏混合缩放）。
 
 ## 1. 决策记录
 
@@ -89,21 +89,23 @@
 
 ## 4. P1 / P2 排期（P0 后）
 
-### P1（核心功能对齐）
-- **OCR**：接入 Vision `VNRecognizeTextRequest` 作为 macOS 首选本地引擎。
-- **录屏**：ScreenCaptureKit `SCStream` + AVAssetWriter 实现 MP4 与麦克风/系统音频。
-- **剪贴板历史**：`NSPasteboard.general.changeCount` 轮询实现 `ClipboardListener`。
-- **贴上位置**：`CGEventCreate` 获取光标位置替换固定 `(320,220)`。
-- **窗口元素吸附**：Accessibility API（`AXUIElement`）+ 授权引导。
-- **热键录制/全局 Esc**：Slint 窗口 key 事件 / NSEvent local monitor；Esc 用 `CGEventSourceKeyState` 轮询。
-- **按需刷新蒙层**：利用 `SCContentFilter` 排除自身窗口，去掉 hide/show 与高频整屏抓取。
+### P1（核心功能对齐，状态更新 2026-12-26）
+- [x] **OCR**：接入 Vision `VNRecognizeTextRequest` 作为 macOS 首选本地引擎，保留 `pp_ocr`/AI OCR 回退。
+- [ ] **录屏**：已用 AVAssetWriter 实现纯视频 MP4（BGRA 帧直写 H.264，单测验证可生成文件）；**系统音频/麦克风尚未实现**，macOS 下录屏工具栏隐藏音频开关，GIF 路径沿用原有实现。
+- [x] **剪贴板历史**：`NSPasteboard.general.changeCount` 轮询实现 `ClipboardListener`。
+- [x] **贴上位置**：`CGEvent` 光标位置替换固定 `(320,220)`。
+- [x] **窗口元素吸附**：Accessibility API（`AXUIElement`，含深度/数量/耗时预算）+ 权限检测与授权提示；实际吸附效果待 GUI 验收。
+- [x] **热键录制/全局 Esc**：macOS 用 NSEvent local monitor 录制全局/系统热键（含 Cmd/Meta、Enter、功能键，侧键映射 VK）；Esc 用 `CGEventSourceKeyState` 轮询。注意仅录制焦点窗口内按键，鼠标侧键不在全局热键注册支持范围。
+- [x] **按需刷新蒙层**：macOS 用 `SCContentFilter` 排除自身进程窗口抓图，不再 hide/show；刷新仅选区交互期间以 120ms 进行。
 
-### P2（体验与性能）
-- 蒙层窗口层级（NSWindow level/collectionBehavior 覆盖菜单栏、全屏 App、跨 Space）与隐藏系统光标。
-- 多显示器混合缩放实测修复。
-- 二次启动行为（提示/唤起已运行实例）。
-- 快捷键显示改为 ⌘/⌥/⇧ 平台习惯。
-- 设置页与权限状态面板打磨。
+### P2（体验与性能，未开始）
+- [ ] 蒙层窗口层级（NSWindow level/collectionBehavior 覆盖菜单栏、全屏 App、跨 Space）与隐藏系统光标。
+- [ ] 多显示器混合缩放实测修复。
+- [ ] 二次启动行为（提示/唤起已运行实例）。
+- [ ] 快捷键显示改为 ⌘/⌥/⇧ 平台习惯（内部已支持 Cmd/Meta 持久化与录制）。
+- [ ] 设置页与权限状态面板打磨。
+- [ ] 录屏系统音频与麦克风（SCStream audio + AVAssetWriter 音频输入，或等价原生方案）。
+- [ ] 鼠标侧键全局热键（需 CGEventTap/Input Monitoring 权限）。
 
 ## 5. 风险与备注
 
