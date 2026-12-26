@@ -5,8 +5,8 @@ use rustpin_platform::{read_clipboard_content, write_text_to_clipboard, Clipboar
 
 use crate::canvas::ToolKind;
 use crate::session::{
-    CaptureOutcome, DragMode, OcrChipAction, SizeEditorClickResult, StylePopover,
-    ToolbarMenu, TopBadgeButton,
+    CaptureOutcome, DragMode, OcrChipAction, SizeEditorClickResult, StylePopover, ToolbarMenu,
+    TopBadgeButton,
 };
 
 use super::{set_cursor_pos, OverlayEffects, OverlayKey, OverlayShared};

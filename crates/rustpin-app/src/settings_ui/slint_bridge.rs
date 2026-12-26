@@ -21,9 +21,7 @@ use windows::Win32::Foundation::HWND;
 use crate::config::AppConfig;
 use crate::controller_bus::{self, ControllerMsg};
 use crate::theme::{self, ThemeMode};
-use crate::updater::{
-    cached_available_update, DownloadProgress, UpdateCheckResult,
-};
+use crate::updater::{cached_available_update, DownloadProgress, UpdateCheckResult};
 
 use super::{ActiveHotkeys, BannerRequest, OcrOpenRequest, ToastAction, ToastRequest};
 

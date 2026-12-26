@@ -5,9 +5,9 @@ use rustpin_platform::MAX_EXTRA_CAPTURE_HOTKEYS;
 
 use super::keys::{
     arrow_style_key, escape_toml, format_hex_rgb, line_style_key, mosaic_effect_key,
-    parse_arrow_style, parse_line_style, parse_mosaic_effect,
-    parse_shape_kind, parse_step_format, parse_stroke_mode, parse_theme_color, shape_kind_key,
-    step_format_key, stroke_mode_key, unescape_toml,
+    parse_arrow_style, parse_line_style, parse_mosaic_effect, parse_shape_kind, parse_step_format,
+    parse_stroke_mode, parse_theme_color, shape_kind_key, step_format_key, stroke_mode_key,
+    unescape_toml,
 };
 use super::{normalize_extra_capture_hotkeys, AppConfig};
 
