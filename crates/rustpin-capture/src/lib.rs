@@ -12,9 +12,15 @@ mod dxgi_region;
 pub mod error;
 #[cfg(target_os = "windows")]
 mod gdi_region;
+#[cfg(target_os = "macos")]
+mod macos;
 
 use rustpin_core::{virtual_bounds, CapturedFrame, MonitorInfo, PhysicalRect};
-use tracing::{debug, warn};
+#[cfg(target_os = "macos")]
+use tracing::debug;
+#[cfg(not(target_os = "macos"))]
+use tracing::warn;
+#[cfg(not(target_os = "macos"))]
 use xcap::Monitor;
 
 pub use error::CaptureError;
@@ -25,6 +31,7 @@ enum WinRecorderBackend {
     Gdi(gdi_region::GdiRegionCapturer),
 }
 
+#[cfg(not(target_os = "macos"))]
 struct CachedMonitor {
     monitor: Monitor,
     bounds: PhysicalRect,
@@ -32,10 +39,13 @@ struct CachedMonitor {
 
 /// 录屏专用的常驻采集器。
 pub struct RecordingCapturer {
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     bounds: PhysicalRect,
     #[cfg(target_os = "windows")]
     backend: WinRecorderBackend,
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(target_os = "macos")]
+    recorder: macos::MacosRecorder,
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
     monitors: Vec<CachedMonitor>,
 }
 
@@ -56,7 +66,12 @@ impl RecordingCapturer {
             };
             Ok(Self { bounds, backend })
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            let recorder = macos::MacosRecorder::new(bounds)?;
+            Ok(Self { bounds, recorder })
+        }
+        #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
         {
             let monitors = collect_intersecting_monitors(bounds)?;
             if monitors.is_empty() {
@@ -75,7 +90,11 @@ impl RecordingCapturer {
                 WinRecorderBackend::Gdi(_) => "gdi",
             }
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            "screencapturekit"
+        }
+        #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
         {
             "xcap"
         }
@@ -90,7 +109,11 @@ impl RecordingCapturer {
                 WinRecorderBackend::Gdi(_) => 1,
             }
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            self.recorder.count()
+        }
+        #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
         {
             self.monitors.len().max(1)
         }
@@ -127,7 +150,11 @@ impl RecordingCapturer {
                 WinRecorderBackend::Gdi(gdi) => gdi.capture_into(dst, draw_cursor),
             }
         }
-        #[cfg(not(target_os = "windows"))]
+        #[cfg(target_os = "macos")]
+        {
+            self.recorder.capture_into(dst, draw_cursor)
+        }
+        #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
         {
             let _ = draw_cursor;
             if self.capture_cached_into(dst).is_ok() {
@@ -158,7 +185,7 @@ impl RecordingCapturer {
         }
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
     fn capture_cached_into(&self, dst: &mut CapturedFrame) -> Result<(), CaptureError> {
         let needed = (self.bounds.width as usize)
             .checked_mul(self.bounds.height as usize)
@@ -181,7 +208,7 @@ pub fn capture_desktop(monitors: &[MonitorInfo]) -> Result<CapturedFrame, Captur
     debug!(
         width = frame.width(),
         height = frame.height(),
-        "captured desktop via xcap"
+        "captured desktop"
     );
     Ok(frame)
 }
@@ -191,19 +218,27 @@ pub fn capture_region(bounds: PhysicalRect) -> Result<CapturedFrame, CaptureErro
     if bounds.width == 0 || bounds.height == 0 {
         return Err(CaptureError::InvalidRegion);
     }
-    let monitors = collect_intersecting_monitors(bounds)?;
-    if monitors.is_empty() {
-        return Err(CaptureError::NoMonitors);
+    #[cfg(target_os = "macos")]
+    {
+        return macos::capture_region(bounds);
     }
-    let needed = (bounds.width as usize)
-        .checked_mul(bounds.height as usize)
-        .and_then(|n| n.checked_mul(4))
-        .ok_or(CaptureError::InvalidRegion)?;
-    let mut bgra = vec![0u8; needed];
-    capture_monitors_into(&monitors, bounds, &mut bgra)?;
-    Ok(CapturedFrame { bounds, bgra })
+    #[cfg(not(target_os = "macos"))]
+    {
+        let monitors = collect_intersecting_monitors(bounds)?;
+        if monitors.is_empty() {
+            return Err(CaptureError::NoMonitors);
+        }
+        let needed = (bounds.width as usize)
+            .checked_mul(bounds.height as usize)
+            .and_then(|n| n.checked_mul(4))
+            .ok_or(CaptureError::InvalidRegion)?;
+        let mut bgra = vec![0u8; needed];
+        capture_monitors_into(&monitors, bounds, &mut bgra)?;
+        Ok(CapturedFrame { bounds, bgra })
+    }
 }
 
+#[cfg(not(target_os = "macos"))]
 fn collect_intersecting_monitors(target: PhysicalRect) -> Result<Vec<CachedMonitor>, CaptureError> {
     let all = Monitor::all()?;
     let mut out = Vec::new();
@@ -223,6 +258,7 @@ fn collect_intersecting_monitors(target: PhysicalRect) -> Result<Vec<CachedMonit
     Ok(out)
 }
 
+#[cfg(not(target_os = "macos"))]
 fn capture_monitors_into(
     monitors: &[CachedMonitor],
     target: PhysicalRect,
@@ -288,6 +324,7 @@ fn capture_monitors_into(
 }
 
 /// 计算两个物理矩形的交集；无交集返回 `None`。
+#[cfg(not(target_os = "macos"))]
 fn intersect_rect(a: PhysicalRect, b: PhysicalRect) -> Option<PhysicalRect> {
     let x0 = a.x.max(b.x);
     let y0 = a.y.max(b.y);
@@ -305,6 +342,7 @@ fn intersect_rect(a: PhysicalRect, b: PhysicalRect) -> Option<PhysicalRect> {
 }
 
 /// 批量将 RGBA 字节流转换为 BGRA 并写入目标缓冲区（要求等长）。
+#[cfg(not(target_os = "macos"))]
 fn copy_rgba_to_bgra(src: &[u8], dst: &mut [u8]) {
     for (s, d) in src
         .as_chunks::<4>()
@@ -320,6 +358,7 @@ fn copy_rgba_to_bgra(src: &[u8], dst: &mut [u8]) {
 }
 
 /// 将源 RGBA 子图按 `(dst_x, dst_y)` 偏移裁剪并转换为 BGRA 写入目标帧。
+#[cfg(not(target_os = "macos"))]
 #[allow(clippy::too_many_arguments)]
 fn blit_rgba_to_bgra(
     src: &[u8],

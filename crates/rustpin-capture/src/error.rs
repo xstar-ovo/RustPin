@@ -16,13 +16,19 @@ pub enum CaptureError {
     #[error("Windows capture error: {0}")]
     Win32(#[from] windows::core::Error),
 
+    #[cfg(not(target_os = "macos"))]
     #[error("xcap capture error: {0}")]
     Xcap(String),
+
+    #[cfg(target_os = "macos")]
+    #[error("macOS screen capture error: {0}")]
+    Macos(String),
 
     #[error("core error: {0}")]
     Core(#[from] rustpin_core::CoreError),
 }
 
+#[cfg(not(target_os = "macos"))]
 impl From<xcap::XCapError> for CaptureError {
     fn from(err: xcap::XCapError) -> Self {
         Self::Xcap(err.to_string())
