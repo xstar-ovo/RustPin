@@ -3,7 +3,7 @@
 > 日期：2026-12-26
 > 目标平台：macOS 14+ / Apple Silicon（`aarch64-apple-darwin`），以 DMG 安装可用为准，不做正式平台发布（暂不要求签名/公证）。
 >
-> **实施状态（2026-12-26 更新）**：P0 代码已落地；P1 已完成 OCR（Vision）、剪贴板历史（NSPasteboard.changeCount）、贴图光标位置（CGEvent）、窗口元素 AX 吸附、快捷键录制（NSEvent 本地监听 + Cmd/Meta/Enter）、蒙层刷新排除自身窗口（SCContentFilter）、MP4 视频录制（AVAssetWriter）；`cargo check` / `cargo test -p rustpin-platform` / `cargo test -p rustpin-app` / `cargo test -p rustpin-recorder` 通过。**录屏音频（系统声/麦克风）尚未接入**，macOS 录屏工具栏已隐藏音频开关并按纯视频 MP4 输出；P2 多数未做。**仍待重新打包 DMG 并做真实 GUI 验收**（权限授权、热键录制与触发、托盘菜单、AX 吸附授权、MP4 播放、多屏混合缩放）。
+> **实施状态（2026-12-26 更新）**：P0/P1/P2 代码均已落地。P1 已完成 OCR（Vision）、剪贴板历史（NSPasteboard.changeCount）、贴图光标位置（CGEvent）、窗口元素 AX 吸附、快捷键录制（NSEvent 本地监听 + Cmd/Meta/Enter）、蒙层刷新排除自身窗口（SCContentFilter）、MP4 视频录制（AVAssetWriter）、录屏音频（ScreenCaptureKit 系统声 + AVCapture 麦克风，写入独立音轨）。P2 已完成蒙层层级与隐藏光标、多显示器混合缩放统一布局、二次启动唤起与提示、macOS ⌘/⌥/⇧ 快捷键显示与 Cmd 默认主修饰键、设置页权限状态面板（屏幕录制/辅助功能/麦克风与设置入口）；鼠标侧键全局热键已决定不做。`cargo check --workspace` 与 `cargo test --workspace` 通过（38 个测试）；已重新打包 `dist/RustPin-macos-arm64.dmg`（v0.5.4），**仍待真实 GUI 验收**（权限授权、热键录制与触发、托盘菜单、AX 吸附授权、MP4 播放与音轨、多屏混合缩放与蒙层跨 Space/全屏表现）。
 
 ## 1. 决策记录
 
@@ -16,6 +16,7 @@
 | OCR 路线 | 优先接 macOS 系统 Vision（`VNRecognizeTextRequest`），`pp_ocr`/AI OCR 保留 |
 | 托盘交互 | 菜单结构与行为按 Windows 原样移植 |
 | 推进顺序 | 先做 P0（让 macOS 版可用），再做 P1/P2 功能与优化 |
+| 鼠标侧键全局热键 | 取消，不做 |
 
 ## 2. macOS ARM64 现状盘点
 
@@ -91,24 +92,22 @@
 
 ### P1（核心功能对齐，状态更新 2026-12-26）
 - [x] **OCR**：接入 Vision `VNRecognizeTextRequest` 作为 macOS 首选本地引擎，保留 `pp_ocr`/AI OCR 回退。
-- [ ] **录屏**：已用 AVAssetWriter 实现纯视频 MP4（BGRA 帧直写 H.264，单测验证可生成文件）；**系统音频/麦克风尚未实现**，macOS 下录屏工具栏隐藏音频开关，GIF 路径沿用原有实现。
+- [x] **录屏**：AVAssetWriter 实现 MP4（BGRA 帧直写 H.264，单测验证可生成文件）；系统声音经 ScreenCaptureKit 音频输出、麦克风经 AVCapture 采集，两条独立 AAC 音轨（48kHz 双声道）写入 MP4；macOS 录屏工具栏恢复系统声/麦克风开关；GIF 路径沿用原有实现（无音频）。首次使用麦克风会请求系统权限。
 - [x] **剪贴板历史**：`NSPasteboard.general.changeCount` 轮询实现 `ClipboardListener`。
 - [x] **贴上位置**：`CGEvent` 光标位置替换固定 `(320,220)`。
 - [x] **窗口元素吸附**：Accessibility API（`AXUIElement`，含深度/数量/耗时预算）+ 权限检测与授权提示；实际吸附效果待 GUI 验收。
-- [x] **热键录制/全局 Esc**：macOS 用 NSEvent local monitor 录制全局/系统热键（含 Cmd/Meta、Enter、功能键，侧键映射 VK）；Esc 用 `CGEventSourceKeyState` 轮询。注意仅录制焦点窗口内按键，鼠标侧键不在全局热键注册支持范围。
+- [x] **热键录制/全局 Esc**：macOS 用 NSEvent local monitor 录制全局/系统热键（含 Cmd/Meta、Enter、功能键）；Esc 用 `CGEventSourceKeyState` 轮询。注意仅录制焦点窗口内按键。
 - [x] **按需刷新蒙层**：macOS 用 `SCContentFilter` 排除自身进程窗口抓图，不再 hide/show；刷新仅选区交互期间以 120ms 进行。
 
-### P2（体验与性能，未开始）
-- [ ] 蒙层窗口层级（NSWindow level/collectionBehavior 覆盖菜单栏、全屏 App、跨 Space）与隐藏系统光标。
-- [ ] 多显示器混合缩放实测修复。
-- [ ] 二次启动行为（提示/唤起已运行实例）。
-- [ ] 快捷键显示改为 ⌘/⌥/⇧ 平台习惯（内部已支持 Cmd/Meta 持久化与录制）。
-- [ ] 设置页与权限状态面板打磨。
-- [ ] 录屏系统音频与麦克风（SCStream audio + AVAssetWriter 音频输入，或等价原生方案）。
-- [ ] 鼠标侧键全局热键（需 CGEventTap/Input Monitoring 权限）。
+### P2（体验与性能，代码已完成，待 GUI 验收）
+- [x] **蒙层窗口层级与隐藏光标**：`configure_overlay_window` 将 Slint 蒙层及镂空选区边框提升到 `NSScreenSaverWindowLevel`，并设置 `CanJoinAllSpaces | Stationary | IgnoresCycle | FullScreenAuxiliary`、禁用窗口阴影与失活隐藏；镂空边框额外透传鼠标事件。`OverlayCursor::Hidden`（橡皮擦等）通过 `NSCursor hide/unhide` 幂等配对隐藏系统指针，蒙层回收时恢复。非 Windows 路径统一走 Slint 原生命句柄配置。
+- [x] **多显示器混合缩放**：`rustpin-core::geometry::layout_displays` 按系统逻辑坐标的左右/上下相邻关系与各自像素尺寸，从主屏推导不重叠的物理像素布局；`point_to_physical`、`enumerate_monitors`、抓屏 `list_displays` 共用同一布局与坐标映射，修正 Retina 主屏搭配不同缩放外接屏时的重叠/偏移；补充布局与映射单测。
+- [x] **二次启动行为**：macOS 单实例锁文件写入运行进程 PID；二次启动时通过 `NSRunningApplication` 唤起/取消隐藏现有实例，并弹出“已在运行”提示。
+- [x] **快捷键平台化显示**：macOS 界面统一显示 ⌘/⌥/⇧/⌃ 符号（托盘菜单、截图工具栏、图片编辑器提示、像素标尺等）；macOS 默认系统快捷键主修饰键改为 Cmd，并在匹配与冲突检测中与 Slint 合并的 control/meta 语义统一（全局热键仍保留物理修饰键语义）。
+- [x] **设置页权限状态面板**：macOS 系统设置页展示屏幕录制、辅助功能、麦克风权限状态与操作按钮（打开对应系统设置页/申请麦克风权限/立即刷新），面板每 2 秒自动刷新，授权变更后提示重启。
 
 ## 5. 风险与备注
 
 - xcap 的 macOS 路径依赖已废弃 API，在 macOS 26 上存在运行时失效风险，P0-3 前需先实测现有包确认。
 - 未签名/未公证的 DMG 首次打开会被 Gatekeeper 拦截，属已接受范围，需在安装说明中写清处理方式。
-- 本计划基于代码与依赖源码静态核对，GUI 运行时行为尚未逐项验证。
+- 本计划基于代码与依赖源码静态核对；`cargo test --workspace` 已通过，但 GUI 运行时行为尚未逐项验证。多屏混合缩放采用“逻辑坐标相邻关系 → 物理像素布局”算法，极端摆位（非贴边、旋转屏或负坐标孤立屏）需真实设备实测确认。
