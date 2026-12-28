@@ -188,27 +188,27 @@ pub fn layout_displays(displays: &[DisplayGeometry]) -> Vec<PhysicalRect> {
     let mut x_edges: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
     let mut y_edges: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
 
-    for b in 0..n {
-        let bd = &displays[b];
+    for (b, bd) in displays.iter().enumerate() {
         let mut left: Option<(usize, f64)> = None;
         let mut above: Option<(usize, f64)> = None;
-        for a in 0..n {
+        for (a, ad) in displays.iter().enumerate() {
             if a == b {
                 continue;
             }
-            let ad = &displays[a];
             let v_overlap = ad.point_bottom().min(bd.point_bottom()) - ad.point_y.max(bd.point_y);
-            if v_overlap > EDGE_EPSILON && ad.point_right() <= bd.point_x + EDGE_EPSILON {
-                if left.is_none_or(|(_, right)| ad.point_right() > right) {
-                    left = Some((a, ad.point_right()));
-                }
+            if v_overlap > EDGE_EPSILON
+                && ad.point_right() <= bd.point_x + EDGE_EPSILON
+                && left.is_none_or(|(_, right)| ad.point_right() > right)
+            {
+                left = Some((a, ad.point_right()));
             }
             let h_overlap = (ad.point_x + ad.point_width).min(bd.point_x + bd.point_width)
                 - ad.point_x.max(bd.point_x);
-            if h_overlap > EDGE_EPSILON && ad.point_bottom() <= bd.point_y + EDGE_EPSILON {
-                if above.is_none_or(|(_, bottom)| ad.point_bottom() > bottom) {
-                    above = Some((a, ad.point_bottom()));
-                }
+            if h_overlap > EDGE_EPSILON
+                && ad.point_bottom() <= bd.point_y + EDGE_EPSILON
+                && above.is_none_or(|(_, bottom)| ad.point_bottom() > bottom)
+            {
+                above = Some((a, ad.point_bottom()));
             }
         }
         if let Some((a, a_right)) = left {
@@ -230,8 +230,8 @@ pub fn layout_displays(displays: &[DisplayGeometry]) -> Vec<PhysicalRect> {
     }
 
     let primary = displays.iter().position(|d| d.is_primary).unwrap_or(0);
-    let xs = solve_axis(&displays, &x_edges, primary, |d| d.point_x * d.scale_x());
-    let ys = solve_axis(&displays, &y_edges, primary, |d| d.point_y * d.scale_y());
+    let xs = solve_axis(displays, &x_edges, primary, |d| d.point_x * d.scale_x());
+    let ys = solve_axis(displays, &y_edges, primary, |d| d.point_y * d.scale_y());
 
     displays
         .iter()
