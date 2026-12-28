@@ -142,7 +142,12 @@ fn cgimage_to_bgra(image: &CGImage) -> Result<(u32, u32, Vec<u8>), CaptureError>
     let mut bgra = vec![0u8; width * height * 4];
     for (row_idx, dst_row) in bgra.chunks_exact_mut(width * 4).enumerate() {
         let src_row = &src[row_idx * bytes_per_row..row_idx * bytes_per_row + width * 4];
-        for (s, d) in src_row.chunks_exact(4).zip(dst_row.chunks_exact_mut(4)) {
+        for (s, d) in src_row
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(dst_row.as_chunks_mut::<4>().0)
+        {
             d[0] = s[2];
             d[1] = s[1];
             d[2] = s[0];

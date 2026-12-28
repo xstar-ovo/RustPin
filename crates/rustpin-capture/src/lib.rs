@@ -16,7 +16,6 @@ mod gdi_region;
 mod macos;
 
 use rustpin_core::{virtual_bounds, CapturedFrame, MonitorInfo, PhysicalRect};
-#[cfg(target_os = "macos")]
 use tracing::debug;
 #[cfg(not(target_os = "macos"))]
 use tracing::warn;
@@ -237,7 +236,7 @@ pub fn capture_region(bounds: PhysicalRect) -> Result<CapturedFrame, CaptureErro
     }
     #[cfg(target_os = "macos")]
     {
-        return macos::capture_region(bounds);
+        macos::capture_region(bounds)
     }
     #[cfg(not(target_os = "macos"))]
     {

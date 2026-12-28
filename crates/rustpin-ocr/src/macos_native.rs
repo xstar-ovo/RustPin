@@ -34,7 +34,7 @@ fn encode_png(frame: &CapturedFrame) -> Result<Vec<u8>, OcrError> {
     }
 
     let mut rgba = Vec::with_capacity(expected);
-    for px in frame.bgra[..expected].chunks_exact(4) {
+    for px in frame.bgra[..expected].as_chunks::<4>().0 {
         rgba.extend_from_slice(&[px[2], px[1], px[0], px[3]]);
     }
 
