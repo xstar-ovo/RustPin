@@ -1,5 +1,32 @@
 # 更新日志
 
+## [v0.5.5] - 2026-12-28 — macOS Apple Silicon 原生支持与跨平台体验完善
+
+### 新增功能
+- **macOS Apple Silicon 原生支持**：新增 arm64 DMG 打包与安装说明；抓屏迁移至 ScreenCaptureKit 并支持排除自身窗口，窗口枚举与 AX 吸附改用 CoreGraphics 原生实现；接入 Vision 离线 OCR、AVFoundation MP4 录屏（含系统声与麦克风音轨）、托盘菜单与全局热键、剪贴板监听、贴图光标定位、权限状态面板与授权引导；支持二次启动唤起、⌘/⌥/⇧ 快捷键显示及默认主修饰键。
+- **快捷键体系升级**：新增全局快捷键与系统快捷键双标签配置、鼠标中键/侧键/宏键绑定及录制，快捷键提示按平台原生风格展示（macOS 使用 ⌘/⌥/⇧）。
+- **录屏与截图增强**：新增录屏实时标注与配置持久化，录屏结果窗、倒计时与格式/帧率记忆；新增设置中心位置记忆、托盘快捷功能与独立图片编辑器；截图与录制支持空心渐粗箭头、文本自动换行与二次编辑优化，圆角统一为 0–100 档位并支持选区圆角控点。
+- **启动与历史记录**：移植无注册表双轨开机自启与管理员运行模式；历史记录支持按分类清空并联动确认弹窗。
+
+### 优化与性能
+- **多显示器混合缩放布局**：统一物理像素布局算法，修复 Retina 主屏与副屏混合缩放时的窗口与选区坐标偏差。
+- **录屏与主流程性能**：降低录屏鼠标卡顿，优化覆盖层复用、截图标注热路径与主循环轮询，完善 macOS 录屏与权限相关原生链路。
+
+### 问题修复
+- **macOS 安装包修复**：打包时对应用执行 ad-hoc 签名，解决未签名 arm64 应用下载后被 Gatekeeper 提示“已损坏”的问题；同步修复 macOS 抓屏依赖特性与截图时间戳本地时区显示。
+- **跨平台编译与 CI 修复**：修复 `rustpin-core` 几何代码 clippy 告警、`rustpin-capture` 跨平台宏导入、Windows 快捷键捕获接口对齐及 macOS 专用代码条件编译问题；将 macOS CI runner 从已退役的 `macos-14` 迁移到 `macos-15`。
+
+### 升级与兼容提示
+- **macOS 最低系统版本**：调整为 macOS 14.0，并在 `Info.plist` 补充屏幕录制等权限描述；当前 macOS 安装包采用 ad-hoc 签名，首次打开仍需右键放行或移除 quarantine 属性，全部原生功能仍待真实 GUI 验收。
+- **依赖调整**：macOS 平台移除 `xcap` 依赖，改用 ScreenCaptureKit/CoreGraphics 原生实现；补全 `libc` 特性以支持抓屏依赖。
+
+### 工程与构建
+- **CI 与提交流程**：CI 新增非阻塞 macOS arm64 编译检查与仓库级 pre-commit 钩子，修复 cargo fmt/clippy 门禁；发布构建仅保留 Windows 单文件可执行文件与校验文件，macOS arm64 产物由本机 `scripts/release-macos.sh` 构建上传。
+
+### 下载与校验
+- **GitHub Releases**：https://github.com/xstar-ovo/RustPin/releases/tag/v0.5.5
+- **发布文件**：`rustpin.exe`（Windows x64 单文件便携版）、`rustpin.exe.sha256`、`RustPin-macos-arm64.dmg` / `.sha256`（macOS Apple Silicon 安装包）、`rustpin-macos-arm64` / `.sha256`（应用内更新用裸可执行文件）
+
 ## [v0.5.4] - 2026-12-25 — 界面文字可读性提升与托盘主题修复
 
 ### 优化与性能

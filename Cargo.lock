@@ -4467,7 +4467,7 @@ dependencies = [
 
 [[package]]
 name = "rustpin-app"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "parley",
  "png",
@@ -4489,7 +4489,7 @@ dependencies = [
 
 [[package]]
 name = "rustpin-capture"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "block2 0.6.2",
  "core-graphics",
@@ -4507,7 +4507,7 @@ dependencies = [
 
 [[package]]
 name = "rustpin-core"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "png",
  "thiserror 2.0.21",
@@ -4515,7 +4515,7 @@ dependencies = [
 
 [[package]]
 name = "rustpin-ocr"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "objc2 0.6.5",
  "objc2-core-foundation",
@@ -4531,7 +4531,7 @@ dependencies = [
 
 [[package]]
 name = "rustpin-platform"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "arboard",
  "block2 0.6.2",
@@ -4553,7 +4553,7 @@ dependencies = [
 
 [[package]]
 name = "rustpin-recorder"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -4571,7 +4571,7 @@ dependencies = [
 
 [[package]]
 name = "rustpin-stitch"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
  "rustpin-core",
 ]
