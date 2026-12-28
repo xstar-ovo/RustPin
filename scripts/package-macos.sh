@@ -116,6 +116,9 @@ done
 iconutil -c icns "$ICONSET" -o "$RESOURCES_DIR/AppIcon.icns"
 rm -rf "$ICONSET"
 
+# 2.5 ad-hoc 签名：未签名 arm64 二进制在 quarantine 下会被 Gatekeeper 报“已损坏”
+codesign --force --deep --sign - "$APP"
+
 # 3. 生成 DMG 安装包（拖入 Applications 即安装）
 if [[ "$CHANNEL" == "dev" ]]; then
     DMG_NAME="RustPin-dev-macos-arm64.dmg"
