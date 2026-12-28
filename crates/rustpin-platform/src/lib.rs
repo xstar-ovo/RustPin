@@ -33,7 +33,7 @@ pub use hotkey_parse::{
 };
 pub use platform::NativePlatform;
 #[cfg(target_os = "windows")]
-pub use platform::{HotkeyCaptureEvent, HotkeyCaptureGuard};
+pub use platform::{start_hotkey_capture, HotkeyCaptureEvent, HotkeyCaptureGuard};
 pub use traits::{
     AutoStartMode, ClipboardContent, ClipboardService, DialogService, DisplayService, HotKeyHandle,
     InstanceLock, Platform, SnapWindow, SystemService, TrayHandle, TrayMenuState, WindowHandle,

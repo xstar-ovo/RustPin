@@ -66,7 +66,7 @@ pub fn handle_second_instance() {
     let activated = fs::read_to_string(lock_file_path())
         .ok()
         .and_then(|s| s.trim().parse::<i32>().ok())
-        .and_then(|pid| NSRunningApplication::runningApplicationWithProcessIdentifier(pid))
+        .and_then(NSRunningApplication::runningApplicationWithProcessIdentifier)
         .map(|app| {
             app.unhide();
             app.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows)

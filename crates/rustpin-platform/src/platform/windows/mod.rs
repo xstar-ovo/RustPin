@@ -25,7 +25,7 @@ use crate::traits::{
     SnapWindow, SystemService, WindowHandle, WindowService,
 };
 
-pub use hotkey::{HotkeyCaptureEvent, HotkeyCaptureGuard, WinHotKey};
+pub use hotkey::{start_hotkey_capture, HotkeyCaptureEvent, HotkeyCaptureGuard, WinHotKey};
 pub use instance::SingleInstance as WinInstance;
 pub use tray::{
     TrayIcon as WinTrayIcon, CAPTURE_DELAY_SECONDS, CMD_CAPTURE, CMD_DELAYED_CAPTURE_BASE,

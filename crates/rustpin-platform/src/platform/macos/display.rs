@@ -80,13 +80,12 @@ extern "C" {
     fn CGEventSourceKeyState(state: i32, keycode: u16) -> bool;
 }
 
-/// 返回当前鼠标位置的全局物理像素坐标（与 `enumerate_monitors` 的物理坐标系一致）。
-
 /// 查询当前全局按键是否按下（HID 系统状态，用于非 Windows 的 Esc 兜底）。
 pub fn is_key_down(keycode: u16) -> bool {
     unsafe { CGEventSourceKeyState(1, keycode) }
 }
 
+/// 返回当前鼠标位置的全局物理像素坐标（与 `enumerate_monitors` 的物理坐标系一致）。
 pub fn cursor_position() -> (i32, i32) {
     let Ok(source) = CGEventSource::new(CGEventSourceStateID::HIDSystemState) else {
         return (0, 0);

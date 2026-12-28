@@ -53,6 +53,7 @@ pub enum HotkeyCaptureEvent {
         ctrl: bool,
         alt: bool,
         shift: bool,
+        meta: bool,
     },
     Mouse {
         button: MouseButtonKey,
@@ -427,6 +428,7 @@ fn handle_raw_input(lparam: LPARAM) {
                     ctrl,
                     alt,
                     shift,
+                    meta: false,
                 }
             };
             let cb = hub_state()
@@ -487,6 +489,13 @@ impl HotkeyCaptureGuard {
         }
         Self { token }
     }
+}
+
+/// 启动底层实时按键/鼠标捕获（与 macOS 接口保持一致）。
+pub fn start_hotkey_capture(
+    callback: impl Fn(HotkeyCaptureEvent) + Send + Sync + 'static,
+) -> HotkeyCaptureGuard {
+    HotkeyCaptureGuard::start(callback)
 }
 
 impl Drop for HotkeyCaptureGuard {
