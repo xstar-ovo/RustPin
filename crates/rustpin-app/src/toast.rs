@@ -10,6 +10,7 @@ use crate::settings_ui::{self, BannerRequest, ToastAction, ToastRequest};
 
 const DISMISS_MS: u32 = 4500;
 const ACTION_DISMISS_MS: u32 = 6500;
+#[cfg(target_os = "macos")]
 const PERMISSION_DISMISS_MS: u32 = 15_000;
 const PILL_MS: u32 = 1600;
 const COPY_FEEDBACK_MS: u32 = 1200;
@@ -44,6 +45,7 @@ pub fn show_update_toast(title: String, subtitle: String) {
 }
 
 /// 弹出屏幕录制权限引导卡片，点击后直达 macOS 隐私设置页。
+#[cfg(target_os = "macos")]
 pub fn show_screen_permission_toast() {
     settings_ui::show_toast_card(ToastRequest {
         title: "需要屏幕录制权限".into(),

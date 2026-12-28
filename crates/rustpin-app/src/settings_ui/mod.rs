@@ -128,6 +128,7 @@ pub enum ToastAction {
     None,
     RevealFile(std::path::PathBuf),
     OpenUpdateSettings,
+    #[cfg(target_os = "macos")]
     OpenScreenCaptureSettings,
 }
 

@@ -36,15 +36,16 @@ use std::time::{Duration, Instant};
 
 use rustpin_capture::capture_desktop;
 use rustpin_core::{CapturedFrame, PhysicalPoint, PhysicalRect};
+#[cfg(target_os = "macos")]
+use rustpin_platform::RuntimeEvent;
 use rustpin_platform::{
     enable_per_monitor_v2, enumerate_monitors, enumerate_visible_windows, is_builtin_admin_account,
     is_process_elevated, read_clipboard_content, save_png_with_dialog, spawn_elevated,
     wait_compositor_frame, write_image_to_clipboard, write_text_to_clipboard, ClipboardContent,
-    ClipboardListener, HotKeyRegistration, PlatformError, RuntimeEvent, SingleInstance, TrayIcon,
-    TrayMenuState, WindowHandle, HOTKEY_CAPTURE_ID, HOTKEY_DELAYED_CAPTURE_ID,
-    HOTKEY_DEMO_CANVAS_ID, HOTKEY_FULLSCREEN_ID, HOTKEY_IMAGE_EDITOR_ID, HOTKEY_OPEN_HISTORY_ID,
-    HOTKEY_PIN_ID, HOTKEY_QUICK_COPY_ID, HOTKEY_RECORD_ID, HOTKEY_RESTORE_PIN_ID,
-    HOTKEY_TOGGLE_PINS_ID,
+    ClipboardListener, HotKeyRegistration, PlatformError, SingleInstance, TrayIcon, TrayMenuState,
+    WindowHandle, HOTKEY_CAPTURE_ID, HOTKEY_DELAYED_CAPTURE_ID, HOTKEY_DEMO_CANVAS_ID,
+    HOTKEY_FULLSCREEN_ID, HOTKEY_IMAGE_EDITOR_ID, HOTKEY_OPEN_HISTORY_ID, HOTKEY_PIN_ID,
+    HOTKEY_QUICK_COPY_ID, HOTKEY_RECORD_ID, HOTKEY_RESTORE_PIN_ID, HOTKEY_TOGGLE_PINS_ID,
 };
 use tracing::{error, info, warn};
 
@@ -1303,6 +1304,7 @@ fn run_app(config: AppConfig, launch_args: LaunchArgs) -> Result<(), PlatformErr
 }
 
 /// 主线程低频轮询 macOS 全局热键 / 托盘 / 菜单原生通道。
+#[cfg(target_os = "macos")]
 fn on_runtime_events_timer() {
     for event in rustpin_platform::poll_runtime_events() {
         match event {

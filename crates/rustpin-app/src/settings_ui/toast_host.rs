@@ -41,6 +41,7 @@ fn ensure_toast_window() -> Option<ToastCard> {
                 ToastAction::OpenUpdateSettings => {
                     controller_bus::send(ControllerMsg::OpenUpdateSettings);
                 }
+                #[cfg(target_os = "macos")]
                 ToastAction::OpenScreenCaptureSettings => {
                     rustpin_platform::open_screen_capture_settings();
                 }
