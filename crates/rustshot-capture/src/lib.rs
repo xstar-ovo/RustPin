@@ -5,7 +5,7 @@
 //! - 通过 [`capture_region`] 按物理像素矩形抓取局部区域（供长截图等调用）；
 //! - 通过 [`RecordingCapturer`] 提供高性能常驻录屏采集：Windows 优先 DXGI Desktop Duplication
 //!   （零 DWM 阻塞、仅回读选区子纹理、静止帧自动跳过），不可用或设备丢失时自动回落常驻 DIB GDI；
-//!   非 Windows 平台使用 `xcap` 缓存显示器句柄采集。
+//!   macOS 使用 ScreenCaptureKit；其余非 Windows 平台使用 `xcap` 缓存显示器句柄采集。
 
 #[cfg(target_os = "windows")]
 mod dxgi_region;
