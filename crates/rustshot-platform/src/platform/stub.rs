@@ -182,6 +182,12 @@ impl SystemService for StubPlatform {
         pictures.is_dir().then_some(pictures)
     }
 
+    fn default_videos_dir(&self) -> Option<PathBuf> {
+        let home = std::env::var_os("HOME")?;
+        let videos = PathBuf::from(home).join("Videos");
+        videos.is_dir().then_some(videos)
+    }
+
     fn system_prefers_dark(&self) -> bool {
         false
     }

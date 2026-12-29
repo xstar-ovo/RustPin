@@ -164,6 +164,10 @@ impl SystemService for WindowsPlatform {
         system::default_pictures_dir()
     }
 
+    fn default_videos_dir(&self) -> Option<PathBuf> {
+        system::default_videos_dir()
+    }
+
     fn system_prefers_dark(&self) -> bool {
         system::system_prefers_dark()
     }

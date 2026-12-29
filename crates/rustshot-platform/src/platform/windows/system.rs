@@ -29,6 +29,13 @@ pub fn default_pictures_dir() -> Option<PathBuf> {
     pictures.is_dir().then_some(pictures)
 }
 
+/// 默认系统视频目录（`%USERPROFILE%\Videos`）。
+pub fn default_videos_dir() -> Option<PathBuf> {
+    let profile = std::env::var_os("USERPROFILE")?;
+    let videos = PathBuf::from(profile).join("Videos");
+    videos.is_dir().then_some(videos)
+}
+
 /// 从注册表读取 Windows 应用默认深浅色偏好（`AppsUseLightTheme == 0` 表示深色）。
 pub fn system_prefers_dark() -> bool {
     let mut value: u32 = 1;

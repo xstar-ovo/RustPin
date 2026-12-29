@@ -168,6 +168,7 @@ pub trait SystemService {
     fn local_time_offset_secs(&self) -> i64;
     fn default_app_data_dir(&self) -> PathBuf;
     fn default_pictures_dir(&self) -> Option<PathBuf>;
+    fn default_videos_dir(&self) -> Option<PathBuf>;
     fn system_prefers_dark(&self) -> bool;
     /// 当前系统代理的 HTTP(S) 代理地址（形如 `http://127.0.0.1:7890`），未启用时返回 `None`。
     fn system_proxy_url(&self) -> Option<String> {

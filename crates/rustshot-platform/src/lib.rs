@@ -459,6 +459,11 @@ pub fn default_pictures_dir() -> Option<PathBuf> {
 }
 
 #[inline]
+pub fn default_videos_dir() -> Option<PathBuf> {
+    native().default_videos_dir()
+}
+
+#[inline]
 pub fn system_prefers_dark() -> bool {
     native().system_prefers_dark()
 }
