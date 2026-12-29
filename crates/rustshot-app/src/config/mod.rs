@@ -119,6 +119,8 @@ impl Default for AnnotationPrefs {
 pub struct AppConfig {
     pub auto_save: bool,
     pub save_dir: String,
+    /// 录屏成品输出目录；空串表示回退 `<DataDir>\pictures`。
+    pub record_save_dir: String,
     pub file_prefix: String,
     pub save_name_format: String,
     pub pin_card_style: String,
@@ -204,6 +206,7 @@ impl Default for AppConfig {
         Self {
             auto_save: false,
             save_dir: default_save_dir().to_string_lossy().into_owned(),
+            record_save_dir: String::new(),
             file_prefix: "RustShot".into(),
             save_name_format: "datetime".into(),
             pin_card_style: "elevated".into(),
@@ -285,9 +288,29 @@ impl AppConfig {
         Self::app_data_dir().join("config.toml")
     }
 
-    /// 截图自动保存与录屏成品输出目录（统一派生自 `<DataDir>\pictures`，不可单独更改）。
+    /// 兜底保存目录（`<DataDir>\pictures`），系统图片/视频目录不可用时使用。
     pub fn pictures_dir() -> PathBuf {
         Self::app_data_dir().join("pictures")
+    }
+
+    /// 默认截图目录：系统图片目录，不存在时回退 [`Self::pictures_dir`]。
+    pub fn default_screenshot_dir() -> PathBuf {
+        rustshot_platform::default_pictures_dir().unwrap_or_else(Self::pictures_dir)
+    }
+
+    /// 默认录屏目录：系统视频目录，不存在时回退默认截图目录。
+    pub fn default_record_dir() -> PathBuf {
+        rustshot_platform::default_videos_dir().unwrap_or_else(Self::default_screenshot_dir)
+    }
+
+    /// 截图自动保存目录：`save_dir` 非空时使用自定义路径，否则回退 [`Self::default_screenshot_dir`]。
+    pub fn screenshot_output_dir(&self) -> PathBuf {
+        resolve_output_dir(&self.save_dir, Self::default_screenshot_dir)
+    }
+
+    /// 录屏成品输出目录：`record_save_dir` 非空时使用自定义路径，否则回退 [`Self::default_record_dir`]。
+    pub fn record_output_dir(&self) -> PathBuf {
+        resolve_output_dir(&self.record_save_dir, Self::default_record_dir)
     }
 
     /// PP-OCR 模型目录（统一派生自 `<DataDir>\models\ppocr\v6\<size>`）。
@@ -475,5 +498,45 @@ pub fn sync_auto_start_on_launch(cfg: &mut AppConfig) {
 }
 
 fn default_save_dir() -> PathBuf {
-    AppConfig::default_app_data_dir().join("pictures")
+    // 首次生成配置时落盘系统图片目录；旧配置里的 save_dir 保持不变。
+    AppConfig::default_screenshot_dir()
+}
+
+fn resolve_output_dir(raw: &str, default: fn() -> PathBuf) -> PathBuf {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        default()
+    } else {
+        PathBuf::from(trimmed)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AppConfig;
+
+    #[test]
+    fn output_dirs_fall_back_to_system_dirs_when_empty() {
+        let cfg = AppConfig::default();
+        assert_eq!(cfg.record_output_dir(), AppConfig::default_record_dir());
+
+        let mut cfg = AppConfig {
+            save_dir: "  ".into(),
+            ..AppConfig::default()
+        };
+        assert_eq!(
+            cfg.screenshot_output_dir(),
+            AppConfig::default_screenshot_dir()
+        );
+        cfg.save_dir = r"D:\Shots".into();
+        cfg.record_save_dir = r"D:\Recordings".into();
+        assert_eq!(
+            cfg.screenshot_output_dir(),
+            std::path::PathBuf::from(r"D:\Shots")
+        );
+        assert_eq!(
+            cfg.record_output_dir(),
+            std::path::PathBuf::from(r"D:\Recordings")
+        );
+    }
 }

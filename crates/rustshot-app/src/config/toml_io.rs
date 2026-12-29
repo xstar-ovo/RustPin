@@ -21,6 +21,10 @@ impl AppConfig {
         out.push_str(&format!("auto_save = {}\n", self.auto_save));
         out.push_str(&format!("save_dir = \"{}\"\n", escape_toml(&self.save_dir)));
         out.push_str(&format!(
+            "record_save_dir = \"{}\"\n",
+            escape_toml(&self.record_save_dir)
+        ));
+        out.push_str(&format!(
             "file_prefix = \"{}\"\n",
             escape_toml(&self.file_prefix)
         ));
@@ -405,6 +409,7 @@ impl AppConfig {
                     }
                 }
                 "save_dir" => cfg.save_dir = unescape_toml(val),
+                "record_save_dir" => cfg.record_save_dir = unescape_toml(val),
                 "file_prefix" => {
                     let s = unescape_toml(val);
                     if !s.is_empty() {
@@ -769,5 +774,18 @@ mod tests {
         assert!(parsed.auto_start);
         assert!(parsed.run_as_admin);
         assert_eq!(parsed.auto_start_exe, cfg.auto_start_exe);
+    }
+
+    #[test]
+    fn round_trips_record_save_dir() {
+        let cfg = AppConfig {
+            record_save_dir: r"D:\Recordings".into(),
+            ..AppConfig::default()
+        };
+
+        let toml = cfg.to_toml_string();
+        assert!(toml.contains(r#"record_save_dir = "D:\\Recordings""#));
+        let parsed = AppConfig::from_toml_str(&toml);
+        assert_eq!(parsed.record_save_dir, cfg.record_save_dir);
     }
 }
