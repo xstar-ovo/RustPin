@@ -266,7 +266,7 @@ impl HotKeyRegistration {
     }
 }
 
-/// 非 Windows 平台的快捷键实时捕获占位类型（保持跨平台编译兼容）。
+/// 非 Windows 平台的快捷键实时捕获事件（macOS 由 NSEvent 监听产生，其余平台为占位实现）。
 #[cfg(not(target_os = "windows"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HotkeyCaptureEvent {
@@ -314,8 +314,8 @@ pub struct ClipboardListener {
 }
 
 impl ClipboardListener {
-    /// 启动系统剪贴板变更监听。Windows 下会向 `owner` 窗口投递 `WM_CLIPBOARDUPDATE`；
-    /// macOS / Linux 等尚未接入后端的平台返回 [`PlatformError::Unsupported`]。
+    /// 启动系统剪贴板变更监听。Windows 下会向 `owner` 窗口投递 `WM_CLIPBOARDUPDATE`，macOS 通过
+    /// `NSPasteboard.changeCount` 轮询；未接入后端的平台（stub）返回 [`PlatformError::Unsupported`]。
     pub fn start(owner: WindowHandle) -> Result<Self, PlatformError> {
         native().start_clipboard_listener(owner)?;
         Ok(Self { owner })

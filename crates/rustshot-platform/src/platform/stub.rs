@@ -1,7 +1,6 @@
 //! 非 Windows / 非 macOS 目标平台的最小占位实现（为后续 Linux X11 / Wayland 接入预留）。
 
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -202,21 +201,7 @@ impl SystemService for StubPlatform {
     }
 
     fn atomic_write_file(&self, path: &Path, data: &[u8]) -> std::io::Result<()> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let temp = path.with_extension(format!("tmp.{}", std::process::id()));
-        let result = (|| {
-            let mut file = fs::File::create(&temp)?;
-            file.write_all(data)?;
-            file.sync_all()?;
-            drop(file);
-            fs::rename(&temp, path)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(temp);
-        }
-        result
+        super::write_atomic_with(path, data, |temp, path| fs::rename(temp, path))
     }
 
     fn wait_compositor_frame(&self) {

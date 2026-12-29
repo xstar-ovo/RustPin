@@ -11,7 +11,6 @@ mod tray;
 mod window;
 
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
@@ -247,21 +246,7 @@ impl SystemService for MacosPlatform {
     }
 
     fn atomic_write_file(&self, path: &Path, data: &[u8]) -> std::io::Result<()> {
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let temp = path.with_extension(format!("tmp.{}", std::process::id()));
-        let result = (|| {
-            let mut file = fs::File::create(&temp)?;
-            file.write_all(data)?;
-            file.sync_all()?;
-            drop(file);
-            fs::rename(&temp, path)
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(temp);
-        }
-        result
+        super::write_atomic_with(path, data, |temp, path| fs::rename(temp, path))
     }
 
     fn wait_compositor_frame(&self) {

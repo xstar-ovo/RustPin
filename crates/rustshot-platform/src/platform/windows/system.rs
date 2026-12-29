@@ -1,7 +1,5 @@
 //! Windows 通用系统服务（数据目录、主题检测、开机自启、资源管理器定位与原子写入）。
 
-use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -135,15 +133,7 @@ pub fn reveal_in_file_manager(path: &Path) -> std::io::Result<()> {
 
 /// 先写入同目录临时文件并 `sync_all`，再通过 `MoveFileExW` 原子替换目标文件。
 pub fn atomic_write_file(path: &Path, data: &[u8]) -> std::io::Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let temp = path.with_extension(format!("tmp.{}", std::process::id()));
-    let result = (|| {
-        let mut file = fs::File::create(&temp)?;
-        file.write_all(data)?;
-        file.sync_all()?;
-        drop(file);
+    crate::platform::write_atomic_with(path, data, |temp, path| {
         let from = HSTRING::from(temp.as_os_str());
         let to = HSTRING::from(path.as_os_str());
         unsafe {
@@ -154,11 +144,7 @@ pub fn atomic_write_file(path: &Path, data: &[u8]) -> std::io::Result<()> {
             )
         }
         .map_err(std::io::Error::from)
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(temp);
-    }
-    result
+    })
 }
 
 /// 调用 `DwmFlush` 等待 DWM 完成当前帧合成，确保隐藏浮层后再抓屏无残影。
