@@ -24,6 +24,42 @@ impl Rgba {
         format!("#{:02X}{:02X}{:02X}", self.r, self.g, self.b)
     }
 
+    /// 配置序列化用：不透明时输出 6 位，带透明度时输出 8 位。
+    pub fn to_hex_with_alpha(&self) -> String {
+        if self.a == 255 {
+            self.to_hex()
+        } else {
+            format!("#{:02X}{:02X}{:02X}{:02X}", self.r, self.g, self.b, self.a)
+        }
+    }
+
+    /// 解析以 `#` 开头的 3 / 6 / 8 位十六进制颜色。
+    pub fn parse_hex(s: &str) -> Option<Self> {
+        let hex = s.trim().strip_prefix('#')?;
+        match hex.len() {
+            3 => {
+                let r = u8::from_str_radix(&hex[0..1], 16).ok()? * 17;
+                let g = u8::from_str_radix(&hex[1..2], 16).ok()? * 17;
+                let b = u8::from_str_radix(&hex[2..3], 16).ok()? * 17;
+                Some(Self::new(r, g, b, 255))
+            }
+            6 => {
+                let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+                let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+                let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+                Some(Self::new(r, g, b, 255))
+            }
+            8 => {
+                let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
+                let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
+                let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
+                let a = u8::from_str_radix(&hex[6..8], 16).ok()?;
+                Some(Self::new(r, g, b, a))
+            }
+            _ => None,
+        }
+    }
+
     pub fn to_rgb_string(&self) -> String {
         format!("rgb({}, {}, {})", self.r, self.g, self.b)
     }
@@ -68,4 +104,39 @@ pub fn linear_hdr_to_srgb_u8(linear: f32) -> u8 {
 
 pub fn f16_hdr_to_srgb_u8(bits: u16) -> u8 {
     linear_hdr_to_srgb_u8(f16_to_f32(bits))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Rgba;
+
+    #[test]
+    fn parse_hex_supports_short_rgb_and_rgba() {
+        assert_eq!(
+            Rgba::parse_hex(" #abc "),
+            Some(Rgba::new(0xAA, 0xBB, 0xCC, 255))
+        );
+        assert_eq!(
+            Rgba::parse_hex("#112233"),
+            Some(Rgba::new(0x11, 0x22, 0x33, 255))
+        );
+        assert_eq!(
+            Rgba::parse_hex("#11223344"),
+            Some(Rgba::new(0x11, 0x22, 0x33, 0x44))
+        );
+        assert_eq!(Rgba::parse_hex("112233"), None);
+        assert_eq!(Rgba::parse_hex("#12345"), None);
+    }
+
+    #[test]
+    fn to_hex_with_alpha_omits_opaque_alpha() {
+        assert_eq!(
+            Rgba::new(0x11, 0x22, 0x33, 255).to_hex_with_alpha(),
+            "#112233"
+        );
+        assert_eq!(
+            Rgba::new(0x11, 0x22, 0x33, 0x44).to_hex_with_alpha(),
+            "#11223344"
+        );
+    }
 }
