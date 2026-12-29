@@ -802,3 +802,27 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let year = y + i64::from(m <= 2);
     (year, m as u32, d as u32)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn category_index_and_key_match_tabs() {
+        let tabs = [
+            (0, HistoryCategory::Screenshot, "screenshot"),
+            (1, HistoryCategory::Recording, "recording"),
+            (2, HistoryCategory::Pin, "pin"),
+            (3, HistoryCategory::Clipboard, "clipboard"),
+        ];
+        for (idx, category, key) in tabs {
+            assert_eq!(HistoryCategory::from_index(idx), category);
+            assert_eq!(category as i32, idx);
+            assert_eq!(category.key(), key);
+            assert_eq!(HistoryCategory::from_key(key), Some(category));
+        }
+        assert_eq!(HistoryCategory::from_index(-1), HistoryCategory::Screenshot);
+        assert_eq!(HistoryCategory::from_index(99), HistoryCategory::Screenshot);
+        assert_eq!(HistoryCategory::from_key("all"), None);
+    }
+}
