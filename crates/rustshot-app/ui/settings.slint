@@ -94,6 +94,7 @@ export component SettingsWindow inherits Window {
     // 保存
     in-out property <bool> auto-save: false;
     in-out property <string> save-dir: "";
+    in-out property <string> record-save-dir: "";
     in-out property <string> file-prefix: "RustShot";
     in-out property <int> save-name-format-index: 0;
 
@@ -165,6 +166,8 @@ export component SettingsWindow inherits Window {
     callback copy-env-info();
     callback open-save-dir();
     callback browse-save-dir();
+    callback open-record-save-dir();
+    callback browse-record-save-dir();
     callback detect-local-ocr();
     callback browse-ocr-path(string);
     callback open-ocr-dir();
@@ -441,6 +444,7 @@ export component SettingsWindow inherits Window {
                 height: parent.height;
                 auto-save <=> root.auto-save;
                 save-dir <=> root.save-dir;
+                record-save-dir <=> root.record-save-dir;
                 file-prefix <=> root.file-prefix;
                 save-name-format-index <=> root.save-name-format-index;
                 config-bool-changed(k, v) => { root.config-bool-changed(k, v); }
@@ -448,6 +452,8 @@ export component SettingsWindow inherits Window {
                 config-string-changed(k, s) => { root.config-string-changed(k, s); }
                 browse-save-dir => { root.browse-save-dir(); }
                 open-save-dir => { root.open-save-dir(); }
+                browse-record-save-dir => { root.browse-record-save-dir(); }
+                open-record-save-dir => { root.open-record-save-dir(); }
             }
 
             if active-tab == 2: OcrPage {

@@ -15,6 +15,7 @@ import {
 export component SavePage inherits ScrollView {
     in-out property <bool> auto-save: false;
     in-out property <string> save-dir: "";
+    in-out property <string> record-save-dir: "";
     in-out property <string> file-prefix: "RustShot";
     in-out property <int> save-name-format-index: 0;
 
@@ -23,6 +24,8 @@ export component SavePage inherits ScrollView {
     callback config-string-changed(string, string);
     callback browse-save-dir();
     callback open-save-dir();
+    callback browse-record-save-dir();
+    callback open-record-save-dir();
 
     VerticalLayout {
         width: root.width - 14px;
@@ -44,17 +47,32 @@ export component SavePage inherits ScrollView {
             }
 
             PathSettingRow {
-                title: "默认保存目录";
+                title: "截图保存目录";
 
                 PathPickerField {
                     text <=> root.save-dir;
                     placeholder-text: "选择截图默认保存目录";
                     is-folder: true;
                     show-open-btn: true;
-                    browse-tooltip: "选择默认保存目录";
+                    browse-tooltip: "选择截图保存目录";
                     edited(s) => { root.config-string-changed("save_dir", s); }
                     browse-clicked => { root.browse-save-dir(); }
                     open-clicked => { root.open-save-dir(); }
+                }
+            }
+
+            PathSettingRow {
+                title: "录屏保存目录";
+
+                PathPickerField {
+                    text <=> root.record-save-dir;
+                    placeholder-text: "留空则保存到系统视频目录";
+                    is-folder: true;
+                    show-open-btn: true;
+                    browse-tooltip: "选择录屏保存目录";
+                    edited(s) => { root.config-string-changed("record_save_dir", s); }
+                    browse-clicked => { root.browse-record-save-dir(); }
+                    open-clicked => { root.open-record-save-dir(); }
                 }
             }
 

@@ -152,6 +152,7 @@ pub(super) fn apply_config_to_ui(win: &SettingsWindow, cfg: &AppConfig) {
     // 保存
     win.set_auto_save(cfg.auto_save);
     win.set_save_dir(cfg.save_dir.clone().into());
+    win.set_record_save_dir(cfg.record_save_dir.clone().into());
     win.set_file_prefix(cfg.file_prefix.clone().into());
     win.set_save_name_format_index(if cfg.save_name_format == "timestamp" {
         1

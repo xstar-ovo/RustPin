@@ -361,6 +361,7 @@ pub(super) fn ensure_settings_window(
             match key.as_str() {
                 "file_prefix" => cfg.file_prefix = val.to_string(),
                 "save_dir" => cfg.save_dir = val.trim().to_string(),
+                "record_save_dir" => cfg.record_save_dir = val.trim().to_string(),
                 "local_ocr_exe" => cfg.local_ocr_exe = val.trim().to_string(),
                 "local_ocr_dir" => cfg.local_ocr_dir = val.trim().to_string(),
                 "ai_endpoint" => cfg.ai_ocr_endpoint = val.to_string(),
@@ -613,8 +614,7 @@ pub(super) fn ensure_settings_window(
         let win_weak = win.as_weak();
         let st = state.clone();
         win.on_browse_save_dir(move || {
-            if let Some(picked) =
-                pick_folder_dialog(WindowHandle::NONE, "选择默认截图保存目录", None)
+            if let Some(picked) = pick_folder_dialog(WindowHandle::NONE, "选择截图保存目录", None)
             {
                 let mut cfg = st.borrow_mut();
                 cfg.save_dir = picked.to_string_lossy().into_owned();
@@ -623,6 +623,35 @@ pub(super) fn ensure_settings_window(
                 request_save(cloned.clone());
                 if let Some(w) = win_weak.upgrade() {
                     w.set_save_dir(cloned.save_dir.into());
+                }
+            }
+        });
+    }
+    {
+        let st = state.clone();
+        win.on_open_record_save_dir(move || {
+            let raw = st.borrow().record_save_dir.trim().to_string();
+            let dir = if raw.is_empty() {
+                AppConfig::default_record_dir()
+            } else {
+                PathBuf::from(raw)
+            };
+            open_folder(&dir);
+        });
+    }
+    {
+        let win_weak = win.as_weak();
+        let st = state.clone();
+        win.on_browse_record_save_dir(move || {
+            if let Some(picked) = pick_folder_dialog(WindowHandle::NONE, "选择录屏保存目录", None)
+            {
+                let mut cfg = st.borrow_mut();
+                cfg.record_save_dir = picked.to_string_lossy().into_owned();
+                let cloned = cfg.clone();
+                drop(cfg);
+                request_save(cloned.clone());
+                if let Some(w) = win_weak.upgrade() {
+                    w.set_record_save_dir(cloned.record_save_dir.into());
                 }
             }
         });
