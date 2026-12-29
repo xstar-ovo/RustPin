@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="assets/icon.png" alt="RustPin Logo" width="88" />
+<img src="assets/icon.png" alt="RustShot Logo" width="88" />
 
-# RustPin
+# RustShot
 
 **一款轻量、顺手的 Windows 截图与屏幕工作流工具**
 
@@ -13,7 +13,7 @@
 
 <br />
 
-<img src="docs/media/demo.gif" alt="RustPin 截图、标注与贴图演示" width="900" />
+<img src="docs/media/demo.gif" alt="RustShot 截图、标注与贴图演示" width="900" />
 
 <sub>截图、标注、贴图、OCR、长截图与录屏，一套工具完成。</sub>
 
@@ -21,9 +21,9 @@
 
 ---
 
-## RustPin 能做什么？
+## RustShot 能做什么？
 
-RustPin 是一款面向 Windows 的桌面截图工具。按下快捷键即可截图、标注、复制或保存，也可以把截图固定在屏幕最上层，方便对照资料、整理教程或做演示。
+RustShot 是一款面向 Windows 的桌面截图工具。按下快捷键即可截图、标注、复制或保存，也可以把截图固定在屏幕最上层，方便对照资料、整理教程或做演示。
 
 它适合这些场景：
 
@@ -37,17 +37,17 @@ RustPin 是一款面向 Windows 的桌面截图工具。按下快捷键即可截
 ## 下载与安装
 
 1. 打开 [GitHub Releases](https://github.com/xstar-ovo/RustPin/releases)。
-2. 选择最新版本，下载 `rustpin.exe` 即可；同一页面还提供 `rustpin.exe.sha256` 校验文件。
-3. 将 `rustpin.exe` 放到任意文件夹，双击运行，无需安装。
-4. 首次启动后，RustPin 会驻留在系统托盘中。托盘图标上双击可唤起截图，右键可打开截图、历史、设置和退出等菜单。
+2. 选择最新版本，下载 `rustshot.exe` 即可；同一页面还提供 `rustshot.exe.sha256` 校验文件。
+3. 将 `rustshot.exe` 放到任意文件夹，双击运行，无需安装。
+4. 首次启动后，RustShot 会驻留在系统托盘中。托盘图标上双击可唤起截图，右键可打开截图、历史、设置和退出等菜单。
 
-> 如果你的组织要求校验下载文件，可使用 PowerShell 计算 SHA-256：`Get-FileHash .\rustpin.exe -Algorithm SHA256`，结果应与 `rustpin.exe.sha256` 中的哈希一致。
+> 如果你的组织要求校验下载文件，可使用 PowerShell 计算 SHA-256：`Get-FileHash .\rustshot.exe -Algorithm SHA256`，结果应与 `rustshot.exe.sha256` 中的哈希一致。
 
 ### macOS（Apple Silicon）安装
 
-1. 在 Releases 下载 `RustPin-macos-arm64.dmg`，打开后把 `RustPin.app` 拖入 `Applications`。
-2. 未签名版本首次打开会被 Gatekeeper 拦截：在 `Applications` 中右键 `RustPin.app` → 打开；或执行 `xattr -dr com.apple.quarantine /Applications/RustPin.app`。
-3. 首次启动若提示缺少屏幕录制权限，点击右下角通知前往 **系统设置 → 隐私与安全性 → 屏幕录制** 开启授权，然后重新打开 RustPin。
+1. 在 Releases 下载 `RustShot-macos-arm64.dmg`，打开后把 `RustShot.app` 拖入 `Applications`。
+2. 未签名版本首次打开会被 Gatekeeper 拦截：在 `Applications` 中右键 `RustShot.app` → 打开；或执行 `xattr -dr com.apple.quarantine /Applications/RustShot.app`。
+3. 首次启动若提示缺少屏幕录制权限，点击右下角通知前往 **系统设置 → 隐私与安全性 → 屏幕录制** 开启授权，然后重新打开 RustShot。
 4. 启动后程序驻留在菜单栏（不显示 Dock 图标）：左键图标开始截图，右键打开与 Windows 一致的托盘菜单。
 
 > macOS 版当前处于持续补齐阶段：截图/贴图/OCR（Vision）/剪贴板历史/全局热键与托盘/MP4 录屏（含系统声与麦克风）已迁移到原生实现（ScreenCaptureKit、AVFoundation），蒙层跨全屏与 Space 置顶、多屏混合缩放坐标、二次启动唤起、⌘/⌥/⇧ 快捷键显示与权限状态面板已补齐；全部功能仍待真实 GUI 验收，详见 [docs/macos-arm64-plan.md](docs/macos-arm64-plan.md)。
@@ -57,7 +57,7 @@ RustPin 是一款面向 Windows 的桌面截图工具。按下快捷键即可截
 ### 1. 截图
 
 - 按 **`F1`**，或双击托盘图标，开始截图。
-- 移动鼠标，RustPin 会优先吸附窗口、按钮和网页区域；拖动鼠标可自由框选。
+- 移动鼠标，RustShot 会优先吸附窗口、按钮和网页区域；拖动鼠标可自由框选。
 - 未框选时滚动鼠标滚轮可切换父/子 UI 元素，按 **`Tab`** 可切换“智能元素 / 仅窗口”吸附模式。
 - 框选完成后，按 **`Enter`** 复制，按 **`F2`** 贴到桌面，按 **`Ctrl+S`** 另存为 PNG。
 - 按 **`Esc`** 或右键可取消本次截图。
@@ -119,7 +119,7 @@ RustPin 是一款面向 Windows 的桌面截图工具。按下快捷键即可截
 ## 常见问题
 
 - **需要安装吗？**<br>
-  不需要。下载 `rustpin.exe` 后直接双击运行即可，也可以放进 U 盘随身使用。
+  不需要。下载 `rustshot.exe` 后直接双击运行即可，也可以放进 U 盘随身使用。
 - **截图保存在哪里？**<br>
   默认保存到 `%APPDATA%\RustShot\pictures`。可在 **设置中心 → 保存** 中修改目录，并开启“截图复制或贴图时自动保存 PNG”。
 - **录屏保存在哪里？**<br>
@@ -128,7 +128,7 @@ RustPin 是一款面向 Windows 的桌面截图工具。按下快捷键即可截
   打开 **设置中心 → 文字识别**，确认已选择可用的引擎；也可以切换为 Windows 原生 OCR，或填写本地 OCR / AI OCR 所需配置。默认已开启失败回退，通常无需手动处理。
 - **快捷键冲突怎么办？**<br>
   打开 **设置中心 → 快捷键**，点击对应的快捷键框重新录制；如果组合键已被其他软件占用，换一个组合即可。
-- **如何退出 RustPin？**<br>
+- **如何退出 RustShot？**<br>
   右键托盘图标并选择 **退出**。直接关闭截图框或贴图窗口只会结束当前操作，不会退出后台程序。
 
 ## 开发与构建
@@ -136,7 +136,7 @@ RustPin 是一款面向 Windows 的桌面截图工具。按下快捷键即可截
 如果你希望从源码构建，需要 Windows 10 / 11、Rust 工具链和 Visual Studio C++ 桌面开发组件：
 
 ```powershell
-cargo run --release -p rustpin-app
+cargo run --release -p rustshot-app
 cargo test --workspace
 cargo build --release
 ```
@@ -144,8 +144,8 @@ cargo build --release
 macOS（Apple Silicon）本机构建需先安装 Xcode Command Line Tools 与 Rust 工具链：
 
 ```bash
-cargo build --release --locked --target aarch64-apple-darwin -p rustpin-app
-bash scripts/package-macos.sh release   # 生成 dist/RustPin-macos-arm64.dmg 等产物
+cargo build --release --locked --target aarch64-apple-darwin -p rustshot-app
+bash scripts/package-macos.sh release   # 生成 dist/RustShot-macos-arm64.dmg 等产物
 bash scripts/release-macos.sh v0.5.5    # 构建、打包并上传到已有 GitHub Release
 ```
 

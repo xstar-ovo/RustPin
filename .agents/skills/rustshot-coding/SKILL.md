@@ -1,26 +1,26 @@
 ---
-name: rustpin-coding
+name: rustshot-coding
 description: >-
-  Guides writing, refactoring, and verifying Rust code in the RustPin workspace.
+  Guides writing, refactoring, and verifying Rust code in the RustShot workspace.
   Use when adding features, fixing bugs, refactoring modules, or editing Rust
   source files under crates/.
 ---
 
-# RustPin 代码编写规范
+# RustShot 代码编写规范
 
-在 RustPin 仓库中编写、重构或审查 Rust 代码时，必须遵循以下架构约束、编码约定与验证流程。
+在 RustShot 仓库中编写、重构或审查 Rust 代码时，必须遵循以下架构约束、编码约定与验证流程。
 
 ## 1. Workspace 分层与依赖红线
 
 严格维护 7 个 crate 的单向依赖边界，不跨层耦合：
 
-- `crates/rustpin-core`：纯几何、颜色、像素缓冲与基础类型；**禁止引入 Win32 依赖**。
-- `crates/rustpin-platform`：Win32 系统集成（托盘、全局热键、剪贴板、单实例锁、内存修剪）。
-- `crates/rustpin-capture`：DXGI / GDI 截屏与 DWM / UIA 窗口探测。
-- `crates/rustpin-ocr`：多引擎 OCR（本地直连 / Windows 原生 / PaddleOCR / 多协议 AI 视觉）。
-- `crates/rustpin-stitch`：长截图拼接算法。
-- `crates/rustpin-recorder`：原生 MP4 / GIF 录屏编码。
-- `crates/rustpin-app`：主事件循环、UI 渲染、标注画布、配置持久化与在线更新。
+- `crates/rustshot-core`：纯几何、颜色、像素缓冲与基础类型；**禁止引入 Win32 依赖**。
+- `crates/rustshot-platform`：Win32 系统集成（托盘、全局热键、剪贴板、单实例锁、内存修剪）。
+- `crates/rustshot-capture`：DXGI / GDI 截屏与 DWM / UIA 窗口探测。
+- `crates/rustshot-ocr`：多引擎 OCR（本地直连 / Windows 原生 / PaddleOCR / 多协议 AI 视觉）。
+- `crates/rustshot-stitch`：长截图拼接算法。
+- `crates/rustshot-recorder`：原生 MP4 / GIF 录屏编码。
+- `crates/rustshot-app`：主事件循环、UI 渲染、标注画布、配置持久化与在线更新。
 
 ### 轻量单文件约束
 

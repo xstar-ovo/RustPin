@@ -1,14 +1,14 @@
 ---
-name: rustpin-commit
+name: rustshot-commit
 description: >-
   Generates standardized Chinese commit messages and pre-commit review checks
-  for RustPin. Use when committing code, drafting commit messages, or
+  for RustShot. Use when committing code, drafting commit messages, or
   summarizing staged/working-tree diffs.
 ---
 
-# RustPin Git Commit 提交规范
+# RustShot Git Commit 提交规范
 
-生成或审核 RustPin 仓库的 Git Commit 信息时，按本规范执行，统一采用 **Conventional Commits 英文小写类型前缀 + 中文简明摘要**，确保提交历史规范且语义清晰。
+生成或审核 RustShot 仓库的 Git Commit 信息时，按本规范执行，统一采用 **Conventional Commits 英文小写类型前缀 + 中文简明摘要**，确保提交历史规范且语义清晰。
 
 ## 1. 提交信息格式
 
@@ -37,7 +37,7 @@ description: >-
 | `test` | 新增或修复单元测试 |
 | `ci` | GitHub Actions 与发布流水线变更 |
 | `build` | Cargo 依赖、编译选项、打包脚本调整 |
-| `chore` | 杂项维护、版本发布（如 `chore(release): 发布 RustPin v0.5.1 预览版`） |
+| `chore` | 杂项维护、版本发布（如 `chore(release): 发布 RustShot v0.5.1 预览版`） |
 
 > 禁止使用中文类型前缀（如 `新增：`、`修复：`、`优化：`、`发布：` 等），也不允许省略英文类型或漏掉冒号后的空格。
 
@@ -68,7 +68,7 @@ feat(updater): 支持更新检查与应用内一键热更新
 
 - 设置页支持切换自动检查更新频率，并持久化至 config.toml
 - 内置零依赖 SHA-256 校验，下载安装包并校验通过后原子替换重启
-- 发布流水线同步生成并上传 `rustpin.exe.sha256` 与 `RustPin-windows-x64.zip` 至 GitHub Releases
+- 发布流水线同步生成并上传 `rustshot.exe.sha256` 与 `RustShot-windows-x64.zip` 至 GitHub Releases
 ```
 
 ### 性能优化提交
@@ -84,11 +84,11 @@ ci(release): 移除 CNB 同步与发布流程
 
 ### 版本发布提交
 ```text
-chore(release): 发布 RustPin v0.5.1 预览版
+chore(release): 发布 RustShot v0.5.1 预览版
 ```
 
 ### 避免的写法
-- `新增：隔离应用身份` / `修复：设置未持久化` / `发布：RustPin v0.5.1`（禁止中文类型前缀）
+- `新增：隔离应用身份` / `修复：设置未持久化` / `发布：RustShot v0.5.1`（禁止中文类型前缀）
 - `Feat: ...` / `fix:xxx`（类型必须小写且冒号后保留空格）
 - `fix: fix bug` / `chore: 更新代码`（摘要空泛无信息量）
 - 标题末尾加句号，或在首行塞入过多实现细节导致超长

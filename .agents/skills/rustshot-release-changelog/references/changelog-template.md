@@ -1,4 +1,4 @@
-# RustPin 更新日志标准模板
+# RustShot 更新日志标准模板
 
 > 适用于 `CHANGELOG.md` 顶部追加条目，以及 GitHub Releases 正文。使用前请删除无内容的分组。
 
@@ -24,7 +24,7 @@
 
 ### 下载与校验
 - **GitHub Releases**：https://github.com/xstar-ovo/RustPin/releases/tag/vX.Y.Z
-- **发布文件**：`rustpin.exe`（Windows x64 单文件便携版）、`rustpin.exe.sha256`、`RustPin-windows-x64.zip`（预发布通道对应文件名为 `rustpin-dev.exe`、`rustpin-dev.exe.sha256`、`RustPin-dev-windows-x64.zip`）
+- **发布文件**：`rustshot.exe`（Windows x64 单文件便携版）、`rustshot.exe.sha256`、`RustShot-windows-x64.zip`（预发布通道对应文件名为 `rustshot-dev.exe`、`rustshot-dev.exe.sha256`、`RustShot-dev-windows-x64.zip`）
 ```
 
 ---
@@ -41,5 +41,5 @@
 - **受影响场景**：修复的现象与根因简述。
 
 ### 工程与构建
-- 发布流水线生成并上传 `rustpin.exe.sha256` 校验文件。
+- 发布流水线生成并上传 `rustshot.exe.sha256` 校验文件。
 ```

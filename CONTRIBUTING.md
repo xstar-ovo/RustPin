@@ -1,8 +1,8 @@
-# RustPin 贡献指南
+# RustShot 贡献指南
 
-感谢你关注并参与 **RustPin** 的开源协作！
+感谢你关注并参与 **RustShot** 的开源协作！
 
-RustPin 是一款面向 Windows 10/11 的 **极致轻量单文件（~1 MB 级）、零外部重型运行时、原生 Win32/DXGI/DirectWrite** 桌面截图、矢量标注、贴图、多引擎 OCR、双向长截图与区域录屏工具。
+RustShot 是一款面向 Windows 10/11 的 **极致轻量单文件（~1 MB 级）、零外部重型运行时、原生 Win32/DXGI/DirectWrite** 桌面截图、矢量标注、贴图、多引擎 OCR、双向长截图与区域录屏工具。
 
 本项目采用 **`uat` 作为默认集成分支与发布基准、`dev` 仅用于同步上游仓库** 的分支协作模型。为降低沟通与评审成本，请在提交 Issue 或 Pull Request 前阅读本指南。
 
@@ -33,8 +33,8 @@ upstream/dev -> dev ->（按需合并）-> uat
 欢迎通过 GitHub Issues 反馈问题或建议：
 
 1. **先查重与 FAQ**：提交前先查阅 [README 常见问题（FAQ）](README.md#常见问题faq) 并搜索现有 Issues，避免重复。
-2. **Bug 反馈提供定位要素**：填写 **RustPin 版本 + Windows 版本**（涉及多屏/DPI/HDR 或特定 OCR 引擎时一并注明）、简明复现步骤与现象；必要时附 `%APPDATA%\RustShot\error.log` 片段或截图。
-3. **功能建议说清场景**：说明**使用场景、当前痛点与期望交互**，并兼顾 RustPin **~1 MB 单文件轻量定位**。
+2. **Bug 反馈提供定位要素**：填写 **RustShot 版本 + Windows 版本**（涉及多屏/DPI/HDR 或特定 OCR 引擎时一并注明）、简明复现步骤与现象；必要时附 `%APPDATA%\RustShot\error.log` 片段或截图。
+3. **功能建议说清场景**：说明**使用场景、当前痛点与期望交互**，并兼顾 RustShot **~1 MB 单文件轻量定位**。
 4. **隐私脱敏**：**严禁提交** AI OCR API Key、代理密码或未经打码的个人隐私截图/日志。
 
 ---
@@ -99,7 +99,7 @@ PR 标题与 Git Commit 均采用 **Conventional Commits 英文小写类型前�
 | `test` | 新增或修复单元测试 |
 | `ci` | GitHub Actions 与发布流水线变更 |
 | `build` | Cargo 依赖、编译选项、打包脚本调整 |
-| `chore` | 杂项维护、发版升版本号（如 `chore(release): 发布 RustPin v0.4.0`） |
+| `chore` | 杂项维护、发版升版本号（如 `chore(release): 发布 RustShot v0.4.0`） |
 
 ### 推荐作用域（可选）
 
@@ -130,13 +130,13 @@ fix: fix bug / chore: 更新代码（摘要空泛无信息量）
 
 7 个 crate 保持清晰的单向依赖，不跨层耦合：
 
-- `crates/rustpin-core`：纯几何、物理像素、色彩/HDR 色调映射与图像编解码；**禁止引入任何 Win32 依赖**。
-- `crates/rustpin-platform`：Windows HAL（DPI、多屏、热键、托盘、剪贴板、单实例、内存修剪）。
-- `crates/rustpin-capture`：DXGI / GDI 抓屏与 DWM / UIA 智能吸附。
-- `crates/rustpin-ocr`：多引擎 OCR（本地 MMMojo / Windows 原生 / PP-OCR / AI 三协议）。
-- `crates/rustpin-stitch`：双向滚动长截图拼接算法。
-- `crates/rustpin-recorder`：原生 Media Foundation MP4 与零依赖 GIF89a 编码。
-- `crates/rustpin-app`：主事件循环、UI 渲染、标注画布、配置持久化与在线更新。
+- `crates/rustshot-core`：纯几何、物理像素、色彩/HDR 色调映射与图像编解码；**禁止引入任何 Win32 依赖**。
+- `crates/rustshot-platform`：Windows HAL（DPI、多屏、热键、托盘、剪贴板、单实例、内存修剪）。
+- `crates/rustshot-capture`：DXGI / GDI 抓屏与 DWM / UIA 智能吸附。
+- `crates/rustshot-ocr`：多引擎 OCR（本地 MMMojo / Windows 原生 / PP-OCR / AI 三协议）。
+- `crates/rustshot-stitch`：双向滚动长截图拼接算法。
+- `crates/rustshot-recorder`：原生 Media Foundation MP4 与零依赖 GIF89a 编码。
+- `crates/rustshot-app`：主事件循环、UI 渲染、标注画布、配置持久化与在线更新。
 
 ### 2. 轻量单文件约束
 
@@ -185,13 +185,13 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 
 # 4. 调试运行（控制台输出 DEBUG/INFO/WARN/ERROR 日志）
-cargo run -p rustpin-app
+cargo run -p rustshot-app
 
-# 5. 编译 Release 单文件（产物位于 target/release/rustpin.exe）
+# 5. 编译 Release 单文件（产物位于 target/release/rustshot.exe）
 cargo build --release
 ```
 
-> 提示：若托盘中正在运行 `rustpin.exe`，重新编译前请先退出托盘进程以释放文件句柄。
+> 提示：若托盘中正在运行 `rustshot.exe`，重新编译前请先退出托盘进程以释放文件句柄。
 
 ---
 
@@ -222,16 +222,16 @@ git push origin dev
    git pull origin uat
    ```
    - 更新根 `Cargo.toml` 的 `[workspace.package].version` 并运行 `cargo test --workspace` 同步 `Cargo.lock`。
-   - 更新 `CHANGELOG.md` 并提交 `chore(release): 发布 RustPin vX.Y.Z <核心主题>`。
+   - 更新 `CHANGELOG.md` 并提交 `chore(release): 发布 RustShot vX.Y.Z <核心主题>`。
    - 确认 CI 全部通过且单文件便携版真机回归无误。
 2. **推送 `uat` 并打附注标签触发 GitHub 发布**：
    ```bash
    git push origin uat
-   git tag -a vX.Y.Z -m "RustPin vX.Y.Z: <版本核心摘要>"
+   git tag -a vX.Y.Z -m "RustShot vX.Y.Z: <版本核心摘要>"
    git push origin vX.Y.Z
    ```
    - 预发布版本使用带 `-` 后缀的标签（如 `vX.Y.Z-preview.1`），不会推送至正式版自动更新通道。
 
 ---
 
-再次感谢你为 RustPin 做出的每一次反馈、建议与代码提交！
+再次感谢你为 RustShot 做出的每一次反馈、建议与代码提交！

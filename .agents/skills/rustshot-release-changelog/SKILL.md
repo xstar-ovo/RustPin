@@ -1,13 +1,13 @@
 ---
-name: rustpin-release-changelog
+name: rustshot-release-changelog
 description: >-
   Generates structured per-version changelogs, GitHub release notes, and
-  guides the RustPin version release workflow. Use when preparing a release,
+  guides the RustShot version release workflow. Use when preparing a release,
   bumping workspace version, updating CHANGELOG.md, or summarizing changes
   between Git tags.
 ---
 
-# RustPin 版本发布与更新日志规范
+# RustShot 版本发布与更新日志规范
 
 在准备新版本发布、生成 `CHANGELOG.md` 或撰写 GitHub Release Notes 时，严格按本流程执行。模板见 [changelog-template.md](./references/changelog-template.md)。
 
@@ -22,10 +22,10 @@ description: >-
 - 版本号**单一事实源**在根目录 `Cargo.toml` 的 `[workspace.package].version`，7 个子 crate 通过 `version.workspace = true` 自动继承；升级版本后运行一次 `cargo check` 或 `cargo test` 同步刷新 `Cargo.lock`。
 - **双发布通道规则**（全部由 `.github/workflows/release.yml` 驱动，发布标签均从默认分支 `uat` 对应的提交创建）：
   - **预发布通道（Pre-release）**：标签含 `-` 后缀，推荐格式 **`vX.Y.Z-preview.N`**（如 `v0.5.0-preview.1`），也兼容 `-beta.N`、`-rc.N`、`-dev.YYYYMMDD.N`。
-    - 自动标记 `prerelease: true`、`latest: false`，产物沿用 `rustpin-dev.exe`、`rustpin-dev.exe.sha256`、`RustPin-dev-windows-x64.zip` 命名。
+    - 自动标记 `prerelease: true`、`latest: false`，产物沿用 `rustshot-dev.exe`、`rustshot-dev.exe.sha256`、`RustShot-dev-windows-x64.zip` 命名。
     - **不会**影响正式版用户的 `/releases/latest` 自动更新检查。
   - **正式通道（Latest Release）**：从 `uat` 推送纯净标签 **`vX.Y.Z`**。
-    - 自动标记 `prerelease: false`、`latest: true`，产物命名为 `rustpin.exe`、`rustpin.exe.sha256`、`RustPin-windows-x64.zip`。
+    - 自动标记 `prerelease: false`、`latest: true`，产物命名为 `rustshot.exe`、`rustshot.exe.sha256`、`RustShot-windows-x64.zip`。
 
 ## 2. 收集版本变更
 
@@ -55,7 +55,7 @@ description: >-
   6. `### 下载与校验`（每版 Release Notes 末尾附下载与校验说明）
 - **下载与校验说明**：每版 Release Notes 末尾附上下载与完整性校验说明：
   - GitHub Releases：`https://github.com/xstar-ovo/RustPin/releases/tag/vX.Y.Z`
-  - 产物清单：`rustpin.exe`（Windows x64 单文件便携版）、`rustpin.exe.sha256`、`RustPin-windows-x64.zip`（预发布版对应为 `rustpin-dev.exe`、`rustpin-dev.exe.sha256`、`RustPin-dev-windows-x64.zip`）
+  - 产物清单：`rustshot.exe`（Windows x64 单文件便携版）、`rustshot.exe.sha256`、`RustShot-windows-x64.zip`（预发布版对应为 `rustshot-dev.exe`、`rustshot-dev.exe.sha256`、`RustShot-dev-windows-x64.zip`）
 
 ## 4. 预发布发包流程（按标签触发，不污染日常提交）
 
@@ -63,9 +63,9 @@ description: >-
 
 | 通道                       | 触发方式                         | 标签示例                                                  | 产物文件名                                                    | Actions Artifact              | 是否推送正式版自动更新                    |
 | :------------------------- | :------------------------------- | :-------------------------------------------------------- | :------------------------------------------------------------ | :---------------------------- | :---------------------------------------- |
-| **日常 CI**                | `git push origin uat`            | —                                                         | 仅 7 天 CI 构建产物                                           | `rustpin-ci-windows-x64`      | 否                                        |
-| **预发布（Preview）**      | 在 `uat` 对应提交推送带 `-` 标签 | `v0.5.0-preview.1` / `v0.5.0-beta.1` / `v0.5.0-rc.1`      | `rustpin-dev.exe` / `.sha256` / `RustPin-dev-windows-x64.zip` | `rustpin-dev-windows-x64` | 否（`prerelease: true`、`latest: false`） |
-| **正式版（Latest）**       | 在 `uat` 对应提交推送 `vX.Y.Z`   | `v0.5.0`                                                  | `rustpin.exe` / `.sha256` / `RustPin-windows-x64.zip` | `rustpin-release-windows-x64` | 是（`prerelease: false`、`latest: true`） |
+| **日常 CI**                | `git push origin uat`            | —                                                         | 仅 7 天 CI 构建产物                                           | `rustshot-ci-windows-x64`      | 否                                        |
+| **预发布（Preview）**      | 在 `uat` 对应提交推送带 `-` 标签 | `v0.5.0-preview.1` / `v0.5.0-beta.1` / `v0.5.0-rc.1`      | `rustshot-dev.exe` / `.sha256` / `RustShot-dev-windows-x64.zip` | `rustshot-dev-windows-x64` | 否（`prerelease: true`、`latest: false`） |
+| **正式版（Latest）**       | 在 `uat` 对应提交推送 `vX.Y.Z`   | `v0.5.0`                                                  | `rustshot.exe` / `.sha256` / `RustShot-windows-x64.zip` | `rustshot-release-windows-x64` | 是（`prerelease: false`、`latest: true`） |
 
 > `dev` 分支仅用于同步上游仓库，不参与日常 CI 发版与标签发布。
 
@@ -73,7 +73,7 @@ description: >-
 
 ```powershell
 # 在 uat 分支确认工作区干净且 CI 通过后，打附注标签并推送
-git tag -a "v0.5.0-preview.1" -m "RustPin v0.5.0-preview.1 预览构建"
+git tag -a "v0.5.0-preview.1" -m "RustShot v0.5.0-preview.1 预览构建"
 git push origin "v0.5.0-preview.1"
 ```
 
@@ -82,10 +82,10 @@ git push origin "v0.5.0-preview.1"
 ### 本地打包命令
 
 ```powershell
-# 本地打包 dev 预览包（输出 dist/rustpin-dev.exe、.sha256、RustPin-dev-windows-x64.zip）
+# 本地打包 dev 预览包（输出 dist/rustshot-dev.exe、.sha256、RustShot-dev-windows-x64.zip）
 .\scripts\package.ps1 -Channel dev
 
-# 本地打包 release 正式包（输出 dist/rustpin.exe、.sha256、RustPin-windows-x64.zip）
+# 本地打包 release 正式包（输出 dist/rustshot.exe、.sha256、RustShot-windows-x64.zip）
 .\scripts\package.ps1 -Channel release
 
 # 本地已跑完校验后快速重新打包（仅限本地调试）
@@ -105,9 +105,9 @@ git push origin "v0.5.0-preview.1"
    - 更新 `CHANGELOG.md`（若项目维护该文件），并核对 `README.md` 中的版本或新功能说明。
 3. **全量验证通过**：工作区干净，且 `cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace` 全部通过。
 4. **提交发版 Commit 并推送 `uat`**：
-   - 使用 `chore(release): 发布 RustPin vX.Y.Z <核心主题>` 提交，并推送 `git push origin uat`。
+   - 使用 `chore(release): 发布 RustShot vX.Y.Z <核心主题>` 提交，并推送 `git push origin uat`。
 5. **打附注标签并推送触发发布**：
-   - 在 `uat` 当前提交创建附注标签（Annotated Tag）：`git tag -a vX.Y.Z -m "RustPin vX.Y.Z: <摘要>"`
+   - 在 `uat` 当前提交创建附注标签（Annotated Tag）：`git tag -a vX.Y.Z -m "RustShot vX.Y.Z: <摘要>"`
    - 推送标签：`git push origin vX.Y.Z`
    - 预发布场景使用带 `-` 的后缀标签，例如 `v0.5.0-preview.1`。
-6. **发布后核验**：确认 `prepare` → `build-windows` → `publish`（预览版为 `publish-preview`）全部成功。最终附件应包含 Windows 产物：`rustpin.exe` / `rustpin.exe.sha256` / `RustPin-windows-x64.zip`（预发布为 `rustpin-dev.exe` 命名的对应文件）。
+6. **发布后核验**：确认 `prepare` → `build-windows` → `publish`（预览版为 `publish-preview`）全部成功。最终附件应包含 Windows 产物：`rustshot.exe` / `rustshot.exe.sha256` / `RustShot-windows-x64.zip`（预发布为 `rustshot-dev.exe` 命名的对应文件）。
