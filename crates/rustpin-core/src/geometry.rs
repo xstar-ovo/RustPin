@@ -112,18 +112,19 @@ impl PhysicalRect {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MonitorInfo {
     pub id: usize,
     pub name: String,
     pub bounds: PhysicalRect,
-    pub dpi: u32,
+    /// 逻辑点到物理像素的精确缩放比（保留小数，避免 DPI 取整误差）。
+    pub scale: f32,
     pub is_primary: bool,
 }
 
 impl MonitorInfo {
     pub fn scale_factor(&self) -> f32 {
-        (self.dpi.max(96) as f32) / 96.0
+        self.scale.max(1.0)
     }
 }
 

@@ -1050,7 +1050,7 @@ mod tests {
             id: 0,
             name: "PRIMARY".into(),
             bounds,
-            dpi: 96,
+            scale: 1.0,
             is_primary: true,
         };
         let mut session = CaptureSession::new(
@@ -1107,7 +1107,7 @@ mod tests {
             id: 0,
             name: "PRIMARY".into(),
             bounds,
-            dpi: 96,
+            scale: 1.0,
             is_primary: true,
         };
         let mut session = CaptureSession::new(

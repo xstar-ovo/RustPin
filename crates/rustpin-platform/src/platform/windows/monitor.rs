@@ -61,7 +61,7 @@ unsafe extern "system" fn monitor_enum_proc(
         id: 0,
         name,
         bounds: PhysicalRect::from_ltrb(r.left, r.top, r.right, r.bottom),
-        dpi: dpi_x.max(96),
+        scale: dpi_x.max(96) as f32 / 96.0,
         is_primary: (info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY) != 0,
     });
 

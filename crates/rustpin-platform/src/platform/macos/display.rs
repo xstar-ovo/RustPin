@@ -50,7 +50,7 @@ pub fn enumerate_monitors() -> Result<Vec<MonitorInfo>, PlatformError> {
             id: 0,
             name: format!("Display {id}"),
             bounds: physical,
-            dpi: (scale * 96.0).round() as u32,
+            scale: scale as f32,
             is_primary: geom.is_primary,
         });
     }

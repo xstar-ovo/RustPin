@@ -632,7 +632,7 @@ mod win_impl {
             id: 0,
             name: "RECORD".into(),
             bounds: rect,
-            dpi: 96,
+            scale: 1.0,
             is_primary: true,
         }
     }
