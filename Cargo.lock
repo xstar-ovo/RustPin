@@ -4467,7 +4467,7 @@ dependencies = [
 
 [[package]]
 name = "rustshot-app"
-version = "0.5.5"
+version = "0.6.0"
 dependencies = [
  "parley",
  "png",
@@ -4489,7 +4489,7 @@ dependencies = [
 
 [[package]]
 name = "rustshot-capture"
-version = "0.5.5"
+version = "0.6.0"
 dependencies = [
  "block2 0.6.2",
  "core-graphics",
@@ -4507,7 +4507,7 @@ dependencies = [
 
 [[package]]
 name = "rustshot-core"
-version = "0.5.5"
+version = "0.6.0"
 dependencies = [
  "png",
  "thiserror 2.0.21",
@@ -4515,7 +4515,7 @@ dependencies = [
 
 [[package]]
 name = "rustshot-ocr"
-version = "0.5.5"
+version = "0.6.0"
 dependencies = [
  "objc2 0.6.5",
  "objc2-core-foundation",
@@ -4531,7 +4531,7 @@ dependencies = [
 
 [[package]]
 name = "rustshot-platform"
-version = "0.5.5"
+version = "0.6.0"
 dependencies = [
  "arboard",
  "block2 0.6.2",
@@ -4553,7 +4553,7 @@ dependencies = [
 
 [[package]]
 name = "rustshot-recorder"
-version = "0.5.5"
+version = "0.6.0"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -4571,7 +4571,7 @@ dependencies = [
 
 [[package]]
 name = "rustshot-stitch"
-version = "0.5.5"
+version = "0.6.0"
 dependencies = [
  "rustshot-core",
 ]
