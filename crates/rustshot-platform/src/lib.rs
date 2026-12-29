@@ -366,6 +366,11 @@ pub fn read_clipboard_content() -> Result<Option<ClipboardContent>, PlatformErro
     native().read_content()
 }
 
+/// 当前剪贴板变更是否由 RustShot 自身写入触发（用于避免剪贴板历史回环）。
+pub fn clipboard_update_is_self_write() -> bool {
+    native().clipboard_update_is_self_write()
+}
+
 #[inline]
 pub fn enable_per_monitor_v2() {
     native().enable_hidpi();

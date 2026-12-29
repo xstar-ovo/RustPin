@@ -90,6 +90,10 @@ pub trait ClipboardService {
     fn start_clipboard_listener(&self, owner: WindowHandle) -> Result<(), PlatformError>;
     /// 注销系统剪贴板变更监听。
     fn stop_clipboard_listener(&self, owner: WindowHandle);
+    /// 当前剪贴板变更是否由 RustShot 自身写入触发。
+    fn clipboard_update_is_self_write(&self) -> bool {
+        false
+    }
 }
 
 /// 原生文件/目录对话框服务 Trait。

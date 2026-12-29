@@ -1,5 +1,6 @@
 use std::mem::size_of;
 use std::ptr::copy_nonoverlapping;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use rustshot_core::{CapturedFrame, PhysicalRect};
 use windows::core::w;
@@ -9,8 +10,8 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::DataExchange::{
     AddClipboardFormatListener, CloseClipboard, EmptyClipboard, GetClipboardData,
-    IsClipboardFormatAvailable, OpenClipboard, RegisterClipboardFormatW,
-    RemoveClipboardFormatListener, SetClipboardData,
+    GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
+    RegisterClipboardFormatW, RemoveClipboardFormatListener, SetClipboardData,
 };
 use windows::Win32::System::Memory::{
     GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
@@ -23,6 +24,19 @@ const CF_DIB: u32 = 8;
 const CF_UNICODETEXT: u32 = 13;
 const CF_DIBV5: u32 = 17;
 const LCS_SRGB: u32 = 0x7352_4742;
+
+static SELF_WRITE_SEQ: AtomicU32 = AtomicU32::new(0);
+
+fn record_self_write() {
+    let seq = unsafe { GetClipboardSequenceNumber() };
+    SELF_WRITE_SEQ.store(seq, Ordering::SeqCst);
+}
+
+/// 当前剪贴板序列号是否等于 RustShot 最近一次写入后的序列号。
+pub fn clipboard_update_is_self_write() -> bool {
+    let self_seq = SELF_WRITE_SEQ.load(Ordering::SeqCst);
+    self_seq != 0 && unsafe { GetClipboardSequenceNumber() } == self_seq
+}
 
 struct ClipboardGuard;
 
@@ -50,7 +64,7 @@ pub fn write_image_to_clipboard(frame: &CapturedFrame) -> Result<(), PlatformErr
     let png_bytes = frame.encode_png()?;
     let png_format = unsafe { RegisterClipboardFormatW(w!("PNG")) };
 
-    let _guard = ClipboardGuard::open()?;
+    let guard = ClipboardGuard::open()?;
     unsafe {
         EmptyClipboard().map_err(|e| PlatformError::Clipboard(format!("EmptyClipboard: {e}")))?;
     }
@@ -59,6 +73,8 @@ pub fn write_image_to_clipboard(frame: &CapturedFrame) -> Result<(), PlatformErr
     if png_format != 0 {
         set_clipboard_bytes(png_format, &png_bytes)?;
     }
+    drop(guard);
+    record_self_write();
 
     Ok(())
 }
@@ -68,11 +84,14 @@ pub fn write_text_to_clipboard(text: &str) -> Result<(), PlatformError> {
     wide.push(0);
     let bytes = unsafe { std::slice::from_raw_parts(wide.as_ptr() as *const u8, wide.len() * 2) };
 
-    let _guard = ClipboardGuard::open()?;
+    let guard = ClipboardGuard::open()?;
     unsafe {
         EmptyClipboard().map_err(|e| PlatformError::Clipboard(format!("EmptyClipboard: {e}")))?;
     }
-    set_clipboard_bytes(CF_UNICODETEXT, bytes)
+    set_clipboard_bytes(CF_UNICODETEXT, bytes)?;
+    drop(guard);
+    record_self_write();
+    Ok(())
 }
 
 /// 读取剪贴板内容（优先位图，其次 Unicode 文本），用于一键贴图。

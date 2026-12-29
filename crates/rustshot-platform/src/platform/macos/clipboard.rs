@@ -26,13 +26,17 @@ pub fn write_image(frame: &CapturedFrame) -> Result<(), PlatformError> {
         height: frame.height() as usize,
         bytes: Cow::Owned(rgba),
     })
-    .map_err(|e| PlatformError::Clipboard(e.to_string()))
+    .map_err(|e| PlatformError::Clipboard(e.to_string()))?;
+    LAST_CHANGE_COUNT.store(pasteboard_change_count(), Ordering::SeqCst);
+    Ok(())
 }
 
 pub fn write_text(text: &str) -> Result<(), PlatformError> {
     let mut cb = Clipboard::new().map_err(|e| PlatformError::Clipboard(e.to_string()))?;
     cb.set_text(text.to_string())
-        .map_err(|e| PlatformError::Clipboard(e.to_string()))
+        .map_err(|e| PlatformError::Clipboard(e.to_string()))?;
+    LAST_CHANGE_COUNT.store(pasteboard_change_count(), Ordering::SeqCst);
+    Ok(())
 }
 
 pub fn read_content() -> Result<Option<ClipboardContent>, PlatformError> {

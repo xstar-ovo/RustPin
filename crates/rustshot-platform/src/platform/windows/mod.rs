@@ -65,6 +65,10 @@ impl ClipboardService for WindowsPlatform {
     fn stop_clipboard_listener(&self, owner: WindowHandle) {
         clipboard::stop_clipboard_listener(to_hwnd(owner));
     }
+
+    fn clipboard_update_is_self_write(&self) -> bool {
+        clipboard::clipboard_update_is_self_write()
+    }
 }
 
 impl DialogService for WindowsPlatform {
