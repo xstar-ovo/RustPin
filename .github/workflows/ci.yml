@@ -48,8 +48,8 @@ jobs:
       - name: Upload CI build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: rustpin-ci-windows-x64
-          path: target/release/rustpin.exe
+          name: rustshot-ci-windows-x64
+          path: target/release/rustshot.exe
           retention-days: 7
 
   macos-check:

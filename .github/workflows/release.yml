@@ -47,13 +47,13 @@ jobs:
           if [[ "$TAG" == *-* ]]; then
             CHANNEL="dev"
             IS_PRE="true"
-            EXE_NAME="rustpin-dev.exe"
-            ARTIFACT_NAME="rustpin-dev-windows-x64"
+            EXE_NAME="rustshot-dev.exe"
+            ARTIFACT_NAME="rustshot-dev-windows-x64"
           else
             CHANNEL="release"
             IS_PRE="false"
-            EXE_NAME="rustpin.exe"
-            ARTIFACT_NAME="rustpin-release-windows-x64"
+            EXE_NAME="rustshot.exe"
+            ARTIFACT_NAME="rustshot-release-windows-x64"
           fi
 
           {
@@ -80,7 +80,7 @@ jobs:
             BUILT_AT="$(date -u '+%Y-%m-%d %H:%M UTC')"
             if [[ "$IS_PRE" == "true" ]]; then
               cat > "$NOTES_PATH" <<EOF
-          ## RustPin ${TAG}（预发布预览版）
+          ## RustShot ${TAG}（预发布预览版）
 
           > **注意**：此版本为预发布（\`prerelease\`）构建，仅用于测试与提前体验，**不会**推送给正式版用户的自动更新。
 
@@ -92,7 +92,7 @@ jobs:
           EOF
             else
               cat > "$NOTES_PATH" <<EOF
-          ## RustPin ${TAG}
+          ## RustShot ${TAG}
 
           - **构建时间**：${BUILT_AT}
           - **对应提交**：\`${SHORT_SHA}\` ${SUBJECT}
@@ -110,9 +110,9 @@ jobs:
           TAG="${{ steps.meta.outputs.tag }}"
           IS_PRE="${{ steps.meta.outputs.is_prerelease }}"
           if [[ "$IS_PRE" == "true" ]]; then
-            TITLE="RustPin ${TAG} (Preview)"
+            TITLE="RustShot ${TAG} (Preview)"
           else
-            TITLE="RustPin ${TAG}"
+            TITLE="RustShot ${TAG}"
           fi
 
           if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
@@ -167,7 +167,7 @@ jobs:
           $exeName = "${{ needs.prepare.outputs.exe_name }}"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Remove-Item -Path "dist/*" -Force -Recurse -ErrorAction SilentlyContinue
-          Copy-Item target/release/rustpin.exe "dist/$exeName" -Force
+          Copy-Item target/release/rustshot.exe "dist/$exeName" -Force
           $hash = (Get-FileHash -LiteralPath "dist/$exeName" -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $exeName" | Set-Content -LiteralPath "dist/$exeName.sha256" -Encoding ascii
 
