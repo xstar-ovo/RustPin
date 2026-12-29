@@ -4,6 +4,8 @@
 
 #[cfg(target_os = "windows")]
 use std::cell::RefCell;
+#[cfg(target_os = "windows")]
+use std::collections::HashMap;
 
 use rustshot_core::Rgba;
 #[cfg(target_os = "windows")]
@@ -21,12 +23,13 @@ use windows::Win32::Graphics::Direct2D::{
 };
 #[cfg(target_os = "windows")]
 use windows::Win32::Graphics::DirectWrite::{
-    DWriteCreateFactory, IDWriteFactory, IDWriteRenderingParams, IDWriteTextLayout,
-    DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_ITALIC,
-    DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_BOLD, DWRITE_FONT_WEIGHT_NORMAL,
-    DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_PIXEL_GEOMETRY_FLAT, DWRITE_RENDERING_MODE_NATURAL,
-    DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC, DWRITE_TEXT_ALIGNMENT_LEADING,
-    DWRITE_WORD_WRAPPING_EMERGENCY_BREAK, DWRITE_WORD_WRAPPING_NO_WRAP,
+    DWriteCreateFactory, IDWriteFactory, IDWriteRenderingParams, IDWriteTextFormat,
+    IDWriteTextLayout, DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL,
+    DWRITE_FONT_STYLE_ITALIC, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_BOLD,
+    DWRITE_FONT_WEIGHT_NORMAL, DWRITE_PARAGRAPH_ALIGNMENT_NEAR, DWRITE_PIXEL_GEOMETRY_FLAT,
+    DWRITE_RENDERING_MODE_NATURAL, DWRITE_RENDERING_MODE_NATURAL_SYMMETRIC,
+    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_WORD_WRAPPING_EMERGENCY_BREAK,
+    DWRITE_WORD_WRAPPING_NO_WRAP,
 };
 #[cfg(target_os = "windows")]
 use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -151,8 +154,42 @@ impl DwriteEngine {
 }
 
 #[cfg(target_os = "windows")]
+const CANVAS_LAYOUT_CACHE_MAX: usize = 64;
+
+#[cfg(target_os = "windows")]
+#[derive(Clone, Hash, PartialEq, Eq)]
+struct CanvasTextFormatKey {
+    font_px_bits: u32,
+    bold: bool,
+    italic: bool,
+    wrapping: bool,
+}
+
+#[cfg(target_os = "windows")]
+#[derive(Clone, Hash, PartialEq, Eq)]
+struct CanvasTextLayoutKey {
+    text: String,
+    font_px_bits: u32,
+    bold: bool,
+    italic: bool,
+    max_width_bits: Option<u32>,
+}
+
+#[cfg(target_os = "windows")]
+type CanvasTextLayout = (IDWriteTextLayout, f32, f32, f32, f32);
+
+#[cfg(target_os = "windows")]
+#[derive(Default)]
+struct CanvasTextCache {
+    formats: HashMap<CanvasTextFormatKey, IDWriteTextFormat>,
+    layouts: HashMap<CanvasTextLayoutKey, CanvasTextLayout>,
+}
+
+#[cfg(target_os = "windows")]
 thread_local! {
     static DWRITE_ENGINE: RefCell<Option<Option<DwriteEngine>>> = const { RefCell::new(None) };
+    /// 画布标注文字排版缓存：复用字体格式与文本布局，避免拖拽/重绘时每帧重建 DirectWrite 对象。
+    static CANVAS_TEXT_CACHE: RefCell<CanvasTextCache> = RefCell::new(CanvasTextCache::default());
 }
 
 /// 在应用进入托盘空闲状态时释放线程级文本引擎与 Direct2D / DirectWrite 缓存，
@@ -160,9 +197,14 @@ thread_local! {
 pub fn release_dwrite_cache() {
     crate::text_engine::release_cache();
     #[cfg(target_os = "windows")]
-    DWRITE_ENGINE.with(|cell| {
-        *cell.borrow_mut() = None;
-    });
+    {
+        DWRITE_ENGINE.with(|cell| {
+            *cell.borrow_mut() = None;
+        });
+        CANVAS_TEXT_CACHE.with(|cell| {
+            *cell.borrow_mut() = CanvasTextCache::default();
+        });
+    }
     crate::canvas::release_d2d_cache();
 }
 
@@ -200,42 +242,38 @@ pub(crate) fn create_canvas_text_layout(
     bold: bool,
     italic: bool,
     max_width: Option<f32>,
-) -> Option<(IDWriteTextLayout, f32, f32, f32, f32)> {
-    let wide: Vec<u16> = text.encode_utf16().collect();
-    if wide.is_empty() {
+) -> Option<CanvasTextLayout> {
+    if text.is_empty() {
         return None;
     }
-    let wide_family: Vec<u16> = FONT_UI_FAMILY
-        .encode_utf16()
-        .chain(std::iter::once(0))
-        .collect();
+    let font_px = font_px.max(10.0);
+    let layout_key = CanvasTextLayoutKey {
+        text: text.to_string(),
+        font_px_bits: font_px.to_bits(),
+        bold,
+        italic,
+        max_width_bits: max_width.map(|mw| mw.max(16.0).to_bits()),
+    };
+    if let Some(hit) =
+        CANVAS_TEXT_CACHE.with(|cell| cell.borrow().layouts.get(&layout_key).cloned())
+    {
+        return Some(hit);
+    }
+    let format_key = CanvasTextFormatKey {
+        font_px_bits: font_px.to_bits(),
+        bold,
+        italic,
+        wrapping: max_width.is_some(),
+    };
+    let fmt = CANVAS_TEXT_CACHE
+        .with(|cell| cell.borrow().formats.get(&format_key).cloned())
+        .or_else(|| unsafe { create_canvas_text_format(dwrite, &format_key, font_px) })?;
+    let wide: Vec<u16> = text.encode_utf16().collect();
+    let (layout_w, layout_h) = match max_width {
+        Some(mw) => (mw.max(16.0), 8192.0),
+        None => (4096.0, 1024.0),
+    };
     unsafe {
-        let fmt = dwrite
-            .CreateTextFormat(
-                PCWSTR(wide_family.as_ptr()),
-                None,
-                if bold {
-                    DWRITE_FONT_WEIGHT_BOLD
-                } else {
-                    DWRITE_FONT_WEIGHT_NORMAL
-                },
-                if italic {
-                    DWRITE_FONT_STYLE_ITALIC
-                } else {
-                    DWRITE_FONT_STYLE_NORMAL
-                },
-                DWRITE_FONT_STRETCH_NORMAL,
-                font_px.max(10.0),
-                w!("zh-CN"),
-            )
-            .ok()?;
-        let (wrapping, layout_w, layout_h) = match max_width {
-            Some(mw) => (DWRITE_WORD_WRAPPING_EMERGENCY_BREAK, mw.max(16.0), 8192.0),
-            None => (DWRITE_WORD_WRAPPING_NO_WRAP, 4096.0, 1024.0),
-        };
-        let _ = fmt.SetWordWrapping(wrapping);
-        let _ = fmt.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
-        let _ = fmt.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
         let layout = dwrite
             .CreateTextLayout(&wide, &fmt, layout_w, layout_h)
             .ok()?;
@@ -243,8 +281,63 @@ pub(crate) fn create_canvas_text_layout(
         layout.GetMetrics(&mut metrics).ok()?;
         let text_w = metrics.widthIncludingTrailingWhitespace.max(metrics.width);
         let text_h = metrics.height;
-        Some((layout, metrics.left, metrics.top, text_w, text_h))
+        let result = (layout, metrics.left, metrics.top, text_w, text_h);
+        CANVAS_TEXT_CACHE.with(|cell| {
+            let mut cache = cell.borrow_mut();
+            if cache.layouts.len() >= CANVAS_LAYOUT_CACHE_MAX {
+                cache.layouts.clear();
+            }
+            cache.layouts.insert(layout_key, result.clone());
+        });
+        Some(result)
     }
+}
+
+#[cfg(target_os = "windows")]
+unsafe fn create_canvas_text_format(
+    dwrite: &IDWriteFactory,
+    key: &CanvasTextFormatKey,
+    font_px: f32,
+) -> Option<IDWriteTextFormat> {
+    let wide_family: Vec<u16> = FONT_UI_FAMILY
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let fmt = dwrite
+        .CreateTextFormat(
+            PCWSTR(wide_family.as_ptr()),
+            None,
+            if key.bold {
+                DWRITE_FONT_WEIGHT_BOLD
+            } else {
+                DWRITE_FONT_WEIGHT_NORMAL
+            },
+            if key.italic {
+                DWRITE_FONT_STYLE_ITALIC
+            } else {
+                DWRITE_FONT_STYLE_NORMAL
+            },
+            DWRITE_FONT_STRETCH_NORMAL,
+            font_px,
+            w!("zh-CN"),
+        )
+        .ok()?;
+    let wrapping = if key.wrapping {
+        DWRITE_WORD_WRAPPING_EMERGENCY_BREAK
+    } else {
+        DWRITE_WORD_WRAPPING_NO_WRAP
+    };
+    let _ = fmt.SetWordWrapping(wrapping);
+    let _ = fmt.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+    let _ = fmt.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_LEADING);
+    CANVAS_TEXT_CACHE.with(|cell| {
+        let mut cache = cell.borrow_mut();
+        if cache.formats.len() >= CANVAS_LAYOUT_CACHE_MAX {
+            cache.formats.clear();
+        }
+        cache.formats.insert(key.clone(), fmt.clone());
+    });
+    Some(fmt)
 }
 
 /// 精确测量画布标注文字的排版尺寸 `(width, height)`；Windows 优先走 DirectWrite 以与 D2D 绘制严格对齐。
@@ -308,4 +401,48 @@ pub fn rasterize_text_mask(
     centered: bool,
 ) -> Option<(Vec<u8>, usize, usize)> {
     crate::text_engine::rasterize_text_mask(text, font_px, bold, italic, centered)
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod tests {
+    use super::{
+        create_canvas_text_layout, CanvasTextCache, CANVAS_LAYOUT_CACHE_MAX, CANVAS_TEXT_CACHE,
+    };
+    use windows::Win32::Graphics::DirectWrite::{
+        DWriteCreateFactory, IDWriteFactory, DWRITE_FACTORY_TYPE_SHARED,
+    };
+
+    #[test]
+    fn canvas_text_layout_cache_reuses_and_bounds_entries() {
+        CANVAS_TEXT_CACHE.with(|cell| *cell.borrow_mut() = CanvasTextCache::default());
+        let dwrite: IDWriteFactory = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED) }
+            .expect("DirectWrite factory");
+        let first = create_canvas_text_layout(&dwrite, "缓存命中", 16.0, false, false, Some(240.0))
+            .expect("layout");
+        let again = create_canvas_text_layout(&dwrite, "缓存命中", 16.0, false, false, Some(240.0))
+            .expect("cached layout");
+        assert_eq!(first.3, again.3);
+        assert_eq!(first.4, again.4);
+        assert_eq!(
+            CANVAS_TEXT_CACHE.with(|cell| cell.borrow().layouts.len()),
+            1
+        );
+        assert_eq!(
+            CANVAS_TEXT_CACHE.with(|cell| cell.borrow().formats.len()),
+            1
+        );
+
+        for i in 0..CANVAS_LAYOUT_CACHE_MAX + 8 {
+            let text = format!("cache-{i}");
+            let _ = create_canvas_text_layout(&dwrite, &text, 16.0, false, false, None);
+        }
+        let (formats, layouts) = CANVAS_TEXT_CACHE.with(|cell| {
+            let cache = cell.borrow();
+            (cache.formats.len(), cache.layouts.len())
+        });
+        assert!(formats <= CANVAS_LAYOUT_CACHE_MAX);
+        assert!(layouts <= CANVAS_LAYOUT_CACHE_MAX);
+        assert!(layouts > 0);
+        CANVAS_TEXT_CACHE.with(|cell| *cell.borrow_mut() = CanvasTextCache::default());
+    }
 }
