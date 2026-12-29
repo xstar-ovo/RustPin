@@ -283,32 +283,17 @@ fn save_record_prefs(state: &RecordSessionState) {
     };
     let fps = FPS_PRESETS[state.fps_idx];
     let annot_prefs = state.annot_overlay.export_prefs();
-    let mut cfg = crate::config::AppConfig::load();
-    let mut dirty = false;
-    if cfg.record_delay_secs != delay_secs
-        || cfg.record_format != format
-        || cfg.record_fps != fps
-        || cfg.record_system_audio != state.system_audio_enabled
-        || cfg.record_mic_audio != state.mic_audio_enabled
-        || cfg.record_show_input_hud != state.show_input_hud
-    {
+    let _ = crate::config::AppConfig::update(|cfg| {
         cfg.record_delay_secs = delay_secs;
         cfg.record_format = format.to_string();
         cfg.record_fps = fps;
         cfg.record_system_audio = state.system_audio_enabled;
         cfg.record_mic_audio = state.mic_audio_enabled;
         cfg.record_show_input_hud = state.show_input_hud;
-        dirty = true;
-    }
-    if let Some(prefs) = annot_prefs {
-        if cfg.annotation != prefs {
+        if let Some(prefs) = annot_prefs {
             cfg.annotation = prefs;
-            dirty = true;
         }
-    }
-    if dirty {
-        let _ = cfg.save();
-    }
+    });
 }
 
 fn sync_bar(state: &RecordSessionState) {
@@ -321,11 +306,7 @@ fn close_active_record() {
     let old = ACTIVE_RECORD.with(|slot| slot.borrow_mut().take());
     if let Some(state) = old {
         if let Some(prefs) = state.annot_overlay.export_prefs() {
-            let mut cfg = crate::config::AppConfig::load();
-            if cfg.annotation != prefs {
-                cfg.annotation = prefs;
-                let _ = cfg.save();
-            }
+            let _ = crate::config::AppConfig::update(|cfg| cfg.annotation = prefs);
         }
         state.hud_timer.stop();
         state.tick_timer.stop();
