@@ -857,6 +857,31 @@ pub(super) fn ensure_settings_window(
         });
     }
 
+    // 卸载应用（二次确认后执行）
+    {
+        let win_weak = win.as_weak();
+        win.on_confirm_uninstall(move || {
+            let Some(w) = win_weak.upgrade() else {
+                return;
+            };
+            if w.get_uninstall_busy() {
+                return;
+            }
+            w.set_uninstall_busy(true);
+            w.set_notice_text("正在卸载 RustShot…".into());
+            w.set_notice_is_error(false);
+            thread::spawn(move || {
+                let result = crate::uninstall::uninstall_all();
+                if result.is_err() {
+                    crate::logging::resume_file_logging();
+                } else {
+                    controller_bus::send(ControllerMsg::AppEvent(AppEvent::Uninstall));
+                }
+                send_ui_cmd(UiCmd::UninstallDone(result));
+            });
+        });
+    }
+
     // 检查更新 / 下载并安装更新
     {
         let win_weak = win.as_weak();

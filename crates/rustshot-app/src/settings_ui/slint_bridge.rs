@@ -268,6 +268,7 @@ enum UiCmd {
     PpOcrProgress(String),
     PpOcrDone(Result<String, String>),
     AiTestDone(Result<String, String>),
+    UninstallDone(Result<(), String>),
 }
 
 fn pending_saves() -> &'static Mutex<Vec<AppConfig>> {
@@ -1384,6 +1385,13 @@ fn dispatch_settings_cmd(cmd: UiCmd) {
                         w.set_notice_text("AI 连接测试失败".into());
                         w.set_notice_is_error(true);
                     }
+                }
+            }
+            UiCmd::UninstallDone(res) => {
+                if let Err(err) = res {
+                    w.set_uninstall_busy(false);
+                    w.set_notice_text(format!("卸载失败：{err}").into());
+                    w.set_notice_is_error(true);
                 }
             }
         }

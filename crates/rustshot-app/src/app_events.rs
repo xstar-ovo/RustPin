@@ -34,6 +34,7 @@ pub enum AppEvent {
     IgnoreUpdate,
     DisableUpdateNotify,
     Exit,
+    Uninstall,
 }
 
 /// 将全局快捷键 ID 映射为平台无关的 [`AppEvent`]。

@@ -28,6 +28,7 @@ mod text;
 mod text_engine;
 mod theme;
 mod toast;
+mod uninstall;
 mod update_schedule;
 mod updater;
 
@@ -1702,6 +1703,9 @@ fn dispatch_app_event(event: AppEvent) {
             if let Some(pos) = settings_ui::current_window_pos_for_persist() {
                 with_controller_mut(|c| c.remember_settings_window_pos(pos));
             }
+            settings_ui::quit_event_loop();
+        }
+        AppEvent::Uninstall => {
             settings_ui::quit_event_loop();
         }
     }

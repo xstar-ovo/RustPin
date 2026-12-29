@@ -31,6 +31,7 @@ export component SystemPage inherits ScrollView {
     callback refresh-permissions();
     callback open-permission-settings(string);
     callback request-microphone-permission();
+    callback uninstall-clicked();
 
     Timer {
         interval: 2s;
@@ -189,6 +190,23 @@ export component SystemPage inherits ScrollView {
                     text: "立即刷新";
                     min-w: 86px;
                     clicked => { root.refresh-permissions(); }
+                }
+            }
+        }
+
+        SectionCard {
+            title: "卸载";
+
+            SettingRow {
+                title: "卸载 RustShot";
+                description: "永久删除应用本体、开机自启项、配置、历史记录、离线 OCR 模型、日志与缓存残留；不会删除你手动保存到其他目录的文件";
+                divider: false;
+
+                ActionButton {
+                    text: "卸载应用";
+                    danger: true;
+                    min-w: 96px;
+                    clicked => { root.uninstall-clicked(); }
                 }
             }
         }

@@ -73,6 +73,8 @@ export component SettingsWindow inherits Window {
     in-out property <string> notice-text: "";
     in-out property <bool> notice-is-error: false;
     in-out property <bool> reset-confirming: false;
+    in-out property <bool> uninstall-confirm-open: false;
+    in-out property <bool> uninstall-busy: false;
 
     // 系统
     in-out property <int> theme-mode-index: 0;
@@ -170,6 +172,7 @@ export component SettingsWindow inherits Window {
     callback open-pp-ocr-models-dir();
     callback test-ai-ocr();
     callback reset-defaults-clicked();
+    callback confirm-uninstall();
     callback check-update-clicked();
     callback open-external-link(string);
     callback start-hotkey-record(string);
@@ -430,6 +433,7 @@ export component SettingsWindow inherits Window {
                 refresh-permissions => { root.refresh-permissions(); }
                 open-permission-settings(kind) => { root.open-permission-settings(kind); }
                 request-microphone-permission => { root.request-microphone-permission(); }
+                uninstall-clicked => { root.uninstall-confirm-open = true; }
             }
 
             if active-tab == 1: SavePage {
@@ -545,6 +549,105 @@ export component SettingsWindow inherits Window {
                 browse-data-dir => { root.browse-data-dir(); }
                 open-data-dir => { root.open-data-dir(); }
                 open-logs-dir => { root.open-logs-dir(); }
+            }
+        }
+    }
+
+    // ===================================================================
+    // 卸载二次确认弹窗
+    // ===================================================================
+    if root.uninstall-confirm-open: Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        background: #00000066;
+        z: 100;
+
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => {
+                if !root.uninstall-busy {
+                    root.uninstall-confirm-open = false;
+                }
+            }
+        }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(440px, parent.width - 48px);
+            height: 224px;
+            border-radius: 14px;
+            background: Palette.bg-card;
+            border-width: 1px;
+            border-color: Palette.border-control;
+
+            TouchArea {
+                width: parent.width;
+                height: parent.height;
+            }
+
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+
+                Text {
+                    text: "确认卸载 RustShot？";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: Palette.text-primary;
+                }
+
+                Text {
+                    text: "将永久删除应用本体、开机自启项、配置、历史记录、离线 OCR 模型、日志与缓存残留，此操作不可撤销。\n\n你手动保存到其他目录的截图、录屏和配置文件不会被删除。";
+                    font-size: 12px;
+                    color: Palette.text-secondary;
+                    wrap: word-wrap;
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                }
+
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 10px;
+
+                    ActionButton {
+                        text: "取消";
+                        min-w: 76px;
+                        btn-h: 32px;
+                        enabled-btn: !root.uninstall-busy;
+                        clicked => { root.uninstall-confirm-open = false; }
+                    }
+
+                    Rectangle {
+                        width: 108px;
+                        height: 32px;
+                        border-radius: 7px;
+                        background: root.uninstall-busy
+                            ? Palette.danger.with-alpha(0.5)
+                            : (uninstall-ta.has-hover ? #dc2626 : Palette.danger);
+
+                        Text {
+                            text: root.uninstall-busy ? "正在卸载…" : "确认卸载";
+                            font-size: 13px;
+                            color: #ffffff;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+
+                        uninstall-ta := TouchArea {
+                            mouse-cursor: root.uninstall-busy ? default : pointer;
+                            enabled: !root.uninstall-busy;
+                            clicked => {
+                                root.confirm-uninstall();
+                            }
+                        }
+                    }
+                }
             }
         }
     }

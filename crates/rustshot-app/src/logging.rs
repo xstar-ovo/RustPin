@@ -9,6 +9,7 @@ use std::fmt::{self, Write as _};
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use rustshot_platform::local_datetime_stamp;
@@ -20,6 +21,17 @@ use crate::config::AppConfig;
 
 const MAX_LOG_BYTES: u64 = 256 * 1024;
 const LOGS_DIR_NAME: &str = "logs";
+static FILE_LOG_SUSPENDED: AtomicBool = AtomicBool::new(false);
+
+/// 暂停写入磁盘日志，用于卸载流程避免清理后重新创建日志目录。
+pub fn suspend_file_logging() {
+    FILE_LOG_SUSPENDED.store(true, Ordering::SeqCst);
+}
+
+/// 恢复写入磁盘日志（卸载失败时调用）。
+pub fn resume_file_logging() {
+    FILE_LOG_SUSPENDED.store(false, Ordering::SeqCst);
+}
 
 /// 根据本地时间戳（`YYYY-MM-DD_HH-MM-SS`）生成每日日志文件名：`rustshot-YYYY-MM-DD.log`。
 fn daily_log_filename_from_stamp(stamp: &str) -> String {
@@ -69,6 +81,9 @@ struct LiteSubscriber {
 
 impl LiteSubscriber {
     fn append_error_log(&self, level: &Level, target: &str, collector: &FieldCollector) {
+        if FILE_LOG_SUSPENDED.load(Ordering::SeqCst) {
+            return;
+        }
         let _guard = self.file_lock.lock();
         let dir = logs_dir();
         if fs::create_dir_all(&dir).is_err() {
