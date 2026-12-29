@@ -41,13 +41,14 @@ use rustshot_core::{CapturedFrame, PhysicalPoint, PhysicalRect};
 #[cfg(target_os = "macos")]
 use rustshot_platform::RuntimeEvent;
 use rustshot_platform::{
-    enable_per_monitor_v2, enumerate_monitors, enumerate_visible_windows, is_builtin_admin_account,
-    is_process_elevated, read_clipboard_content, save_png_with_dialog, spawn_elevated,
-    wait_compositor_frame, write_image_to_clipboard, write_text_to_clipboard, ClipboardContent,
-    ClipboardListener, HotKeyRegistration, PlatformError, SingleInstance, TrayIcon, TrayMenuState,
-    WindowHandle, HOTKEY_CAPTURE_ID, HOTKEY_DELAYED_CAPTURE_ID, HOTKEY_DEMO_CANVAS_ID,
-    HOTKEY_FULLSCREEN_ID, HOTKEY_IMAGE_EDITOR_ID, HOTKEY_OPEN_HISTORY_ID, HOTKEY_PIN_ID,
-    HOTKEY_QUICK_COPY_ID, HOTKEY_RECORD_ID, HOTKEY_RESTORE_PIN_ID, HOTKEY_TOGGLE_PINS_ID,
+    clipboard_update_is_self_write, enable_per_monitor_v2, enumerate_monitors,
+    enumerate_visible_windows, is_builtin_admin_account, is_process_elevated,
+    read_clipboard_content, save_png_with_dialog, spawn_elevated, wait_compositor_frame,
+    write_image_to_clipboard, write_text_to_clipboard, ClipboardContent, ClipboardListener,
+    HotKeyRegistration, PlatformError, SingleInstance, TrayIcon, TrayMenuState, WindowHandle,
+    HOTKEY_CAPTURE_ID, HOTKEY_DELAYED_CAPTURE_ID, HOTKEY_DEMO_CANVAS_ID, HOTKEY_FULLSCREEN_ID,
+    HOTKEY_IMAGE_EDITOR_ID, HOTKEY_OPEN_HISTORY_ID, HOTKEY_PIN_ID, HOTKEY_QUICK_COPY_ID,
+    HOTKEY_RECORD_ID, HOTKEY_RESTORE_PIN_ID, HOTKEY_TOGGLE_PINS_ID,
 };
 use tracing::{error, info, warn};
 
@@ -303,8 +304,9 @@ impl AppController {
     fn remember_selection(&mut self, rect: PhysicalRect) {
         if self.config.last_selection != Some(rect) {
             self.config.last_selection = Some(rect);
-            if let Err(err) = self.config.save() {
-                warn!("failed to persist last selection: {err}");
+            match AppConfig::update(|cfg| cfg.last_selection = Some(rect)) {
+                Ok(updated) => self.config = updated,
+                Err(err) => warn!("failed to persist last selection: {err}"),
             }
         }
     }
@@ -312,8 +314,9 @@ impl AppController {
     fn remember_settings_window_pos(&mut self, pos: Option<PhysicalPoint>) {
         if self.config.settings_window_pos != pos {
             self.config.settings_window_pos = pos;
-            if let Err(err) = self.config.save() {
-                warn!("failed to persist settings window position: {err}");
+            match AppConfig::update(|cfg| cfg.settings_window_pos = pos) {
+                Ok(updated) => self.config = updated,
+                Err(err) => warn!("failed to persist settings window position: {err}"),
             }
         }
     }
@@ -641,9 +644,11 @@ fn complete_capture_on_main_thread() {
     let (snapshot, outcome, next_prefs, corner_radius) = overlay.take_result();
     with_controller_mut(|c| {
         if c.config.annotation != next_prefs {
+            let prefs = next_prefs.clone();
             c.config.annotation = next_prefs;
-            if let Err(err) = c.config.save() {
-                warn!("failed to persist annotation prefs: {err}");
+            match AppConfig::update(move |cfg| cfg.annotation = prefs) {
+                Ok(updated) => c.config = updated,
+                Err(err) => warn!("failed to persist annotation prefs: {err}"),
             }
         }
     });
@@ -697,7 +702,10 @@ fn handle_capture_outcome(
                 Ok(()) => {
                     with_controller_mut(|c| {
                         c.config.push_recent_color(&color);
-                        let _ = c.config.save();
+                        match AppConfig::update(|cfg| cfg.push_recent_color(&color)) {
+                            Ok(updated) => c.config = updated,
+                            Err(err) => warn!("failed to persist recent color: {err}"),
+                        }
                     });
                     info!(%color, "copied color to clipboard");
                 }
@@ -1145,8 +1153,14 @@ fn main() {
                 Err(err) => warn!("failed to register elevated auto-start after relaunch: {err}"),
             }
         }
-        if let Err(err) = config.save() {
-            warn!("failed to save run_as_admin config after relaunch: {err}");
+        let run_as_admin = config.run_as_admin;
+        let auto_start_exe = config.auto_start_exe.clone();
+        match AppConfig::update(move |cfg| {
+            cfg.run_as_admin = run_as_admin;
+            cfg.auto_start_exe = auto_start_exe;
+        }) {
+            Ok(updated) => config = updated,
+            Err(err) => warn!("failed to save run_as_admin config after relaunch: {err}"),
         }
     }
 
@@ -1471,13 +1485,7 @@ fn dispatch_controller_msg(msg: ControllerMsg) {
             with_controller(AppController::refresh_tray_tooltip);
         }
         ControllerMsg::SettingsApply => {
-            if settings_ui::handle_apply_message() {
-                with_controller_mut(|c| {
-                    if let Err(err) = c.config.save() {
-                        warn!("failed to persist settings: {err}");
-                    }
-                });
-            }
+            settings_ui::handle_apply_message();
         }
         ControllerMsg::SaveSettingsWindowPos(pos) => {
             with_controller_mut(|c| c.remember_settings_window_pos(pos));
@@ -1500,13 +1508,15 @@ fn dispatch_controller_msg(msg: ControllerMsg) {
             with_controller_mut(|c| c.archive_capture(&frame, category, kind, false));
         }
         ControllerMsg::ClipboardUpdated => {
-            with_controller(|c| {
-                c.clipboard_debounce_timer.start(
-                    slint::TimerMode::SingleShot,
-                    CLIPBOARD_DEBOUNCE_DELAY,
-                    on_clipboard_debounce_timer,
-                );
-            });
+            if !clipboard_update_is_self_write() {
+                with_controller(|c| {
+                    c.clipboard_debounce_timer.start(
+                        slint::TimerMode::SingleShot,
+                        CLIPBOARD_DEBOUNCE_DELAY,
+                        on_clipboard_debounce_timer,
+                    );
+                });
+            }
         }
         ControllerMsg::BgUpdateDone { started_at, check } => {
             let outcome = with_controller_mut(|c| {
@@ -1515,9 +1525,12 @@ fn dispatch_controller_msg(msg: ControllerMsg) {
                 if c.config.last_check_time > started_at {
                     return None;
                 }
-                c.config.record_update_check(&check, true);
-                if let Err(err) = c.config.save() {
-                    warn!("failed to persist update check schedule: {err}");
+                match AppConfig::update(|cfg| cfg.record_update_check(&check, true)) {
+                    Ok(updated) => c.config = updated,
+                    Err(err) => {
+                        c.config.record_update_check(&check, true);
+                        warn!("failed to persist update check schedule: {err}");
+                    }
                 }
                 Some((
                     c.config.auto_check_update,
@@ -1672,8 +1685,13 @@ fn dispatch_app_event(event: AppEvent) {
                 let external = with_controller_mut(|c| {
                     c.config.ignored_update_version = info.latest;
                     c.config.skipped_version = c.config.ignored_update_version.clone();
-                    if let Err(err) = c.config.save() {
-                        warn!("failed to persist ignored update version: {err}");
+                    let version = c.config.ignored_update_version.clone();
+                    match AppConfig::update(move |cfg| {
+                        cfg.ignored_update_version = version.clone();
+                        cfg.skipped_version = version;
+                    }) {
+                        Ok(updated) => c.config = updated,
+                        Err(err) => warn!("failed to persist ignored update version: {err}"),
                     }
                     updater::set_cached_available_update(None);
                     toast::close_toast();
@@ -1692,8 +1710,12 @@ fn dispatch_app_event(event: AppEvent) {
             let ignored = with_controller_mut(|c| {
                 c.config.auto_check_update = false;
                 c.config.update_check_interval = "manual".into();
-                if let Err(err) = c.config.save() {
-                    warn!("failed to persist auto_check_update=false: {err}");
+                match AppConfig::update(|cfg| {
+                    cfg.auto_check_update = false;
+                    cfg.update_check_interval = "manual".into();
+                }) {
+                    Ok(updated) => c.config = updated,
+                    Err(err) => warn!("failed to persist auto_check_update=false: {err}"),
                 }
                 c.bg_update_timer.stop();
                 updater::set_cached_available_update(None);
