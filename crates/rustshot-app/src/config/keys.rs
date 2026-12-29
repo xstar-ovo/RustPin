@@ -16,32 +16,12 @@ pub(super) fn unescape_toml(raw: &str) -> String {
     inner.replace("\\\"", "\"").replace("\\\\", "\\")
 }
 
-pub(super) fn format_hex_rgb(c: Rgba) -> String {
-    if c.a == 255 {
-        format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b)
-    } else {
-        format!("#{:02X}{:02X}{:02X}{:02X}", c.r, c.g, c.b, c.a)
-    }
-}
-
 pub fn parse_theme_color(s: &str) -> Option<Rgba> {
     let hex = s.trim().strip_prefix('#')?;
-    match hex.len() {
-        6 => {
-            let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
-            let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
-            let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
-            Some(Rgba::new(r, g, b, 255))
-        }
-        8 => {
-            let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
-            let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
-            let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
-            let a = u8::from_str_radix(&hex[6..8], 16).ok()?;
-            Some(Rgba::new(r, g, b, a))
-        }
-        _ => None,
+    if !matches!(hex.len(), 6 | 8) {
+        return None;
     }
+    Rgba::parse_hex(s)
 }
 
 pub(super) const fn shape_kind_key(k: ShapeKind) -> &'static str {

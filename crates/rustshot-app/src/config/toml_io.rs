@@ -7,10 +7,9 @@ use rustshot_platform::{
 };
 
 use super::keys::{
-    arrow_style_key, escape_toml, format_hex_rgb, line_style_key, mosaic_effect_key,
-    parse_arrow_style, parse_line_style, parse_mosaic_effect, parse_shape_kind, parse_step_format,
-    parse_stroke_mode, parse_theme_color, shape_kind_key, step_format_key, stroke_mode_key,
-    unescape_toml,
+    arrow_style_key, escape_toml, line_style_key, mosaic_effect_key, parse_arrow_style,
+    parse_line_style, parse_mosaic_effect, parse_shape_kind, parse_step_format, parse_stroke_mode,
+    parse_theme_color, shape_kind_key, step_format_key, stroke_mode_key, unescape_toml,
 };
 use super::AppConfig;
 
@@ -216,11 +215,14 @@ impl AppConfig {
         let palette_csv = a
             .palette
             .iter()
-            .map(|&c| format_hex_rgb(c))
+            .map(|c| c.to_hex_with_alpha())
             .collect::<Vec<_>>()
             .join(",");
         out.push_str(&format!("anno_palette = \"{palette_csv}\"\n"));
-        out.push_str(&format!("anno_color = \"{}\"\n", format_hex_rgb(a.color)));
+        out.push_str(&format!(
+            "anno_color = \"{}\"\n",
+            a.color.to_hex_with_alpha()
+        ));
         out.push_str(&format!("anno_thickness = {}\n", a.thickness));
         out.push_str(&format!(
             "anno_shape_kind = \"{}\"\n",
@@ -272,7 +274,7 @@ impl AppConfig {
         ));
         out.push_str(&format!(
             "anno_watermark_color = \"{}\"\n",
-            format_hex_rgb(a.watermark_color)
+            a.watermark_color.to_hex_with_alpha()
         ));
         out.push_str(&format!("anno_watermark_size = {}\n", a.watermark_size));
         out.push_str(&format!(
