@@ -255,8 +255,13 @@ impl AppController {
         let auto_check_changed = self.config.update_check_interval != next.update_check_interval;
         let expected_history_dir = AppConfig::app_data_dir().join("history");
         if self.history.root() != expected_history_dir {
-            self.history = HistoryStore::open(expected_history_dir);
+            self.history = HistoryStore::open_with_retention(
+                expected_history_dir,
+                next.history_retention_days,
+            );
             history_ui::refresh_if_open();
+        } else {
+            self.history.set_retention_days(next.history_retention_days);
         }
         pin::apply_pin_preferences(
             &next.pin_card_style,
