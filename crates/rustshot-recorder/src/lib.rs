@@ -41,7 +41,7 @@ pub mod mp4 {
 
     use super::audio::AudioSource;
 
-    /// 非 Windows 平台 MP4 录制占位实现（调用 `create` 时返回错误以便上层自动回退 GIF）。
+    /// 不支持原生 MP4 的平台（Windows 与 macOS 之外）占位实现，调用 `create` 时返回错误以便上层自动回退 GIF。
     pub struct Mp4Recorder;
 
     impl Mp4Recorder {
