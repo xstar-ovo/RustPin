@@ -7,6 +7,7 @@
 //! 4. 标注文字通过 DirectWrite + Direct2D `PushLayer` 均匀圆角描边直接合成到底图，彻底消除位图膨胀与双重伽马导致的发糊毛边。
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::f32::consts::TAU;
 use std::mem::size_of;
 use std::ptr::null_mut;
@@ -153,12 +154,18 @@ impl Drop for ScratchDib {
 
 thread_local! {
     static SCRATCH_DIB: RefCell<Option<ScratchDib>> = const { RefCell::new(None) };
+    /// 按 (线型, 直角连接) 缓存 Direct2D 描边样式，避免每帧为每个图元重复创建 COM 对象。
+    static STROKE_STYLES: RefCell<HashMap<(u8, bool), Option<ID2D1StrokeStyle>>> =
+        RefCell::new(HashMap::new());
 }
 
-/// 在应用进入托盘空闲态时释放线程级 Direct2D 标注离屏缓冲。
+/// 在应用进入托盘空闲态时释放线程级 Direct2D 标注离屏缓冲与描边样式缓存。
 pub fn release_d2d_cache() {
     SCRATCH_DIB.with(|cell| {
         *cell.borrow_mut() = None;
+    });
+    STROKE_STYLES.with(|cell| {
+        cell.borrow_mut().clear();
     });
 }
 
@@ -185,6 +192,10 @@ unsafe fn make_stroke_style(
     line_style: LineStyle,
     sharp_join: bool,
 ) -> Option<ID2D1StrokeStyle> {
+    let key = (line_style as u8, sharp_join);
+    if let Some(cached) = STROKE_STYLES.with(|cell| cell.borrow().get(&key).cloned()) {
+        return cached;
+    }
     let pattern = line_style.pattern();
     let props = D2D1_STROKE_STYLE_PROPERTIES {
         startCap: D2D1_CAP_STYLE_ROUND,
@@ -203,11 +214,15 @@ unsafe fn make_stroke_style(
         },
         dashOffset: 0.0,
     };
-    if pattern.is_empty() {
+    let style = if pattern.is_empty() {
         d2d.CreateStrokeStyle(&props, None).ok()
     } else {
         d2d.CreateStrokeStyle(&props, Some(pattern)).ok()
-    }
+    };
+    STROKE_STYLES.with(|cell| {
+        cell.borrow_mut().insert(key, style.clone());
+    });
+    style
 }
 
 /// 尝试通过 Direct2D + DirectWrite 渲染画布上的全部标注（含马赛克/水印按精确 Z 序穿插合成）。
@@ -1267,4 +1282,28 @@ unsafe fn draw_text_d2d(
         brush,
         D2D1_DRAW_TEXT_OPTIONS_NONE,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{make_stroke_style, LineStyle, STROKE_STYLES};
+    use windows::Win32::Graphics::Direct2D::{
+        D2D1CreateFactory, ID2D1Factory, D2D1_FACTORY_TYPE_SINGLE_THREADED,
+    };
+
+    #[test]
+    fn stroke_style_cache_reuses_entries_by_key() {
+        STROKE_STYLES.with(|cell| cell.borrow_mut().clear());
+        let d2d: ID2D1Factory =
+            unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None) }
+                .expect("Direct2D factory");
+        let first = unsafe { make_stroke_style(&d2d, LineStyle::Dash, false) };
+        let second = unsafe { make_stroke_style(&d2d, LineStyle::Dash, false) };
+        assert!(first.is_some());
+        assert!(second.is_some());
+        assert_eq!(STROKE_STYLES.with(|cell| cell.borrow().len()), 1);
+        let _ = unsafe { make_stroke_style(&d2d, LineStyle::Dash, true) };
+        assert_eq!(STROKE_STYLES.with(|cell| cell.borrow().len()), 2);
+        STROKE_STYLES.with(|cell| cell.borrow_mut().clear());
+    }
 }
