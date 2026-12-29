@@ -280,8 +280,9 @@ fn schedule_self_delete(exe: &Path) -> Result<(), String> {
     script.push_str("}\n");
     if let Some(parent) = exe.parent() {
         if parent.parent().is_some() {
+            // 仅删除空目录，避免误删用户共享目录（如把 exe 放在 Downloads 等）。
             script.push_str(&format!(
-                "Remove-Item -LiteralPath '{}' -Force -ErrorAction SilentlyContinue\n",
+                "try {{ [System.IO.Directory]::Delete('{}') }} catch {{}}\n",
                 ps_escape(parent)
             ));
         }
