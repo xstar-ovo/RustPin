@@ -15,9 +15,9 @@ mod toml_io;
 pub use keys::parse_theme_color;
 pub use migrate::DataDirSwitchOutcome;
 pub use shortcuts::{
-    current_system_shortcuts, find_shortcut_conflict, matches_system_key, matches_system_mouse,
-    reset_global_shortcuts, reset_system_shortcuts, set_shortcut_value, shortcut_meta,
-    sync_runtime_system_shortcuts, SystemShortcuts,
+    current_system_shortcuts, find_shortcut_conflict, get_shortcut_value, matches_system_key,
+    matches_system_mouse, reset_global_shortcuts, reset_system_shortcuts, set_shortcut_value,
+    shortcut_meta, sync_runtime_system_shortcuts, ShortcutScope, SystemShortcuts, ALL_SHORTCUTS,
 };
 
 use std::fs;
@@ -46,6 +46,7 @@ use self::migrate::resolve_initial_data_dir;
 pub(super) const DATA_DIR_POINTER_FILE: &str = ".data_dir";
 
 pub(super) static ACTIVE_DATA_DIR: OnceLock<RwLock<PathBuf>> = OnceLock::new();
+static SAVE_LOCK: Mutex<()> = Mutex::new(());
 /// 标注工具样式持久化偏好（粗细、颜色、线型、箭头、圆角、字号、序号、马赛克、水印与子工具记忆）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AnnotationPrefs {
@@ -203,6 +204,107 @@ pub struct AppConfig {
     pub history_retention_days: u32,
 }
 
+/// 设置中心提交的增量配置变更：仅覆盖 base 与 next 间发生变化的字段。
+pub struct ConfigPatch {
+    base: AppConfig,
+    next: AppConfig,
+    replace: bool,
+}
+
+impl ConfigPatch {
+    pub fn diff(base: AppConfig, next: AppConfig) -> Self {
+        Self {
+            base,
+            next,
+            replace: false,
+        }
+    }
+
+    pub fn replace(next: AppConfig) -> Self {
+        let base = next.clone();
+        Self {
+            base,
+            next,
+            replace: true,
+        }
+    }
+
+    pub fn apply_to(self, cfg: &mut AppConfig) {
+        if self.replace {
+            *cfg = self.next;
+            return;
+        }
+        macro_rules! copy_changed {
+            ($($field:ident),* $(,)?) => {
+                $(
+                    if self.base.$field != self.next.$field {
+                        cfg.$field = self.next.$field;
+                    }
+                )*
+            };
+        }
+        copy_changed!(
+            auto_save,
+            save_dir,
+            record_save_dir,
+            file_prefix,
+            save_name_format,
+            pin_card_style,
+            pin_double_click,
+            pin_default_topmost,
+            ocr_engine,
+            ocr_fallback_windows,
+            local_ocr_bridge,
+            local_ocr_exe,
+            local_ocr_dir,
+            pp_ocr_worker,
+            pp_ocr_models,
+            pp_ocr_model_size,
+            ai_ocr_protocol,
+            ai_ocr_endpoint,
+            ai_ocr_model,
+            ai_ocr_api_key,
+            auto_start,
+            run_as_admin,
+            auto_start_exe,
+            notify_on_startup,
+            theme_mode,
+            auto_check_update,
+            ignored_update_version,
+            update_check_interval,
+            last_check_time,
+            skipped_version,
+            update_retry_at,
+            update_failures,
+            show_shortcut_guide,
+            default_window_snap,
+            hotkey_capture,
+            hotkey_quick_copy,
+            hotkey_delayed_capture,
+            hotkey_fullscreen,
+            hotkey_record,
+            hotkey_demo_canvas,
+            hotkey_image_editor,
+            hotkey_pin,
+            hotkey_toggle_pins,
+            hotkey_restore_pin,
+            hotkey_open_history,
+            sys_shortcuts,
+            recent_colors,
+            last_selection,
+            settings_window_pos,
+            annotation,
+            record_delay_secs,
+            record_format,
+            record_fps,
+            record_system_audio,
+            record_mic_audio,
+            record_show_input_hud,
+            history_retention_days,
+        );
+    }
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
@@ -343,16 +445,29 @@ impl AppConfig {
         Self::from_toml_str(&content)
     }
 
-    pub fn save(&self) -> std::io::Result<()> {
-        let path = Self::config_path();
-        self.save_to(&path)
-    }
-
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
-        // 所有保存都在主线程合并最新配置；锁和同目录原子替换避免半写入文件。
-        static SAVE_LOCK: Mutex<()> = Mutex::new(());
+        // 所有保存共用同一把锁，并采用同目录原子替换避免半写入文件。
         let _guard = SAVE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
         atomic_write_file(path, self.to_toml_string().as_bytes())
+    }
+
+    /// 在配置写锁内读取磁盘最新配置，应用变更并原子落盘，返回合并后的完整配置。
+    pub fn update<F>(mutate: F) -> std::io::Result<Self>
+    where
+        F: FnOnce(&mut Self),
+    {
+        Self::update_at(&Self::config_path(), mutate)
+    }
+
+    pub fn update_at<F>(path: &Path, mutate: F) -> std::io::Result<Self>
+    where
+        F: FnOnce(&mut Self),
+    {
+        let _guard = SAVE_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        let mut cfg = Self::load_from(path);
+        mutate(&mut cfg);
+        atomic_write_file(path, cfg.to_toml_string().as_bytes())?;
+        Ok(cfg)
     }
 
     /// 更新结果只在 UI 线程合并，不让网络线程覆盖其他用户设置。
@@ -425,22 +540,30 @@ impl AppConfig {
         }
     }
 
-    /// 按当前命名格式生成自动保存截图的文件名（不含目录）。
-    pub fn format_auto_save_filename(&self) -> String {
-        let prefix = if self.file_prefix.trim().is_empty() {
+    /// 去掉首尾空白后的文件名前缀；留空时回退为 `RustShot`。
+    pub fn file_name_prefix(&self) -> &str {
+        if self.file_prefix.trim().is_empty() {
             "RustShot"
         } else {
             self.file_prefix.trim()
-        };
-        if self.save_name_format == "timestamp" {
-            let ts = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
-            format!("{prefix}_{ts}.png")
-        } else {
-            format!("{prefix}_{}.png", local_datetime_stamp())
         }
+    }
+
+    /// 按当前命名格式生成文件名时间戳（秒级 Unix 或本地日期时间）。
+    pub fn save_timestamp(&self) -> String {
+        if self.save_name_format == "timestamp" {
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs().to_string())
+                .unwrap_or_else(|_| "0".into())
+        } else {
+            local_datetime_stamp()
+        }
+    }
+
+    /// 按当前命名格式生成自动保存截图的文件名（不含目录）。
+    pub fn format_auto_save_filename(&self) -> String {
+        format!("{}_{}.png", self.file_name_prefix(), self.save_timestamp())
     }
     /// 计算当前配置对应的开机自启模式。
     pub fn effective_auto_start_mode(&self) -> AutoStartMode {
@@ -488,9 +611,12 @@ pub fn sync_auto_start_on_launch(cfg: &mut AppConfig) {
     match apply_auto_start(true, cfg.run_as_admin) {
         Ok(exe_path) => {
             if cfg.auto_start_exe != exe_path {
-                cfg.auto_start_exe = exe_path;
-                if let Err(err) = cfg.save() {
-                    tracing::warn!("failed to persist auto_start_exe after launch sync: {err}");
+                cfg.auto_start_exe = exe_path.clone();
+                match AppConfig::update(|disk| disk.auto_start_exe = exe_path) {
+                    Ok(updated) => *cfg = updated,
+                    Err(err) => {
+                        tracing::warn!("failed to persist auto_start_exe after launch sync: {err}");
+                    }
                 }
             }
         }
@@ -516,7 +642,7 @@ fn resolve_output_dir(raw: &str, default: fn() -> PathBuf) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::AppConfig;
+    use super::{AppConfig, ConfigPatch};
 
     #[test]
     fn output_dirs_fall_back_to_system_dirs_when_empty() {
@@ -541,5 +667,41 @@ mod tests {
             cfg.record_output_dir(),
             std::path::PathBuf::from(r"D:\Recordings")
         );
+    }
+
+    #[test]
+    fn config_patch_merges_into_latest_disk_config() {
+        let path = std::env::temp_dir().join(format!(
+            "rustshot_config_test_{}_{}.toml",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let base = AppConfig::default();
+        let next = AppConfig {
+            save_dir: r"D:\Shots".into(),
+            auto_check_update: false,
+            ..base.clone()
+        };
+        let patch = ConfigPatch::diff(base.clone(), next);
+        let updated = AppConfig::update_at(&path, |disk| {
+            disk.hotkey_capture = "F9".into();
+            patch.apply_to(disk);
+        })
+        .unwrap();
+        assert_eq!(updated.save_dir, r"D:\Shots");
+        assert!(!updated.auto_check_update);
+        assert_eq!(updated.hotkey_capture, "F9");
+        assert_eq!(updated.record_fps, base.record_fps);
+
+        let replaced = AppConfig::update_at(&path, |disk| {
+            ConfigPatch::replace(AppConfig::default()).apply_to(disk);
+        })
+        .unwrap();
+        assert_eq!(replaced.hotkey_capture, base.hotkey_capture);
+        assert_eq!(replaced.save_dir, base.save_dir);
+        let _ = std::fs::remove_file(&path);
     }
 }
