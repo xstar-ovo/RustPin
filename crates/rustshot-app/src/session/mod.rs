@@ -818,11 +818,27 @@ impl CaptureSession {
                 | DragMode::ColorPickerSv
                 | DragMode::ColorPickerHue
                 | DragMode::ColorPickerAlpha
-        ) && self.hovered_action.is_none()
-            && self.hovered_top_badge.is_none()
-            && !self.corner_radius_popover_open
-            && self.toolbar_menu == ToolbarMenu::None
+        ) && !self.cursor_on_overlay_chrome()
             && self.canvas.active_tool.is_none()
+    }
+
+    /// 光标位于工具栏/样式条/徽标/菜单/弹层上时，属于界面操作态，不应叠加像素放大镜。
+    fn cursor_on_overlay_chrome(&self) -> bool {
+        self.hovered_action.is_some()
+            || self.hovered_style.is_some()
+            || self.hovered_top_badge.is_some()
+            || self.hovered_selection_corner
+            || self.corner_radius_popover_open
+            || self.toolbar_menu != ToolbarMenu::None
+            || self.popup_layout().is_some()
+            || self.point_in_toolbar_menu(self.cursor)
+            || self.hit_top_badge(self.cursor).is_some()
+            || self
+                .toolbar_layout()
+                .is_some_and(|b| b.bar_rect.contains(self.cursor))
+            || self
+                .style_bar_layout()
+                .is_some_and(|b| b.bar_rect.contains(self.cursor))
     }
 
     fn monitor_for(&self, pt: PhysicalPoint) -> Option<&MonitorInfo> {
@@ -1076,6 +1092,39 @@ mod tests {
             (center_x - 960).abs() <= 2,
             "toolbar should be horizontally centered"
         );
+    }
+
+    #[test]
+    fn magnifier_hides_over_toolbar_and_style_bar_chrome() {
+        let bounds = PhysicalRect::new(0, 0, 1920, 1080);
+        let frame = CapturedFrame::new(bounds, vec![0x33u8; 1920 * 1080 * 4]).unwrap();
+        let monitor = MonitorInfo {
+            id: 0,
+            name: "PRIMARY".into(),
+            bounds,
+            scale: 1.0,
+            is_primary: true,
+        };
+        let sel = PhysicalRect::new(200, 200, 800, 600);
+        let mut session = CaptureSession::new(
+            frame,
+            vec![monitor],
+            Vec::new(),
+            PhysicalPoint::new(500, 500),
+        );
+        session.selection = Some(sel);
+        session.canvas.active_tool = Some(ToolKind::Pen);
+        session.hovered_style = Some(StyleWidget::LineStylePill);
+        assert!(!session.show_magnifier(), "style bar hover hides magnifier");
+        session.hovered_style = None;
+        session.canvas.active_tool = None;
+        assert!(session.show_magnifier(), "content area shows magnifier");
+        let bar = session.toolbar_layout().expect("toolbar present");
+        session.cursor = PhysicalPoint::new(
+            bar.bar_rect.x + bar.bar_rect.width as i32 / 2,
+            bar.bar_rect.y + bar.bar_rect.height as i32 / 2,
+        );
+        assert!(!session.show_magnifier(), "toolbar gap hides magnifier");
     }
 
     #[test]
