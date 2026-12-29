@@ -931,6 +931,7 @@ impl AnnotationCanvas {
 
     /// 将全部已提交与正在绘制的标注渲染到目标 BGRA 像素缓冲区。
     /// 优先使用 Direct2D 高精度解析抗锯齿与 DirectWrite 原生矢量文字合成，极端环境自动回退软件渲染。
+    /// 画布无任何可渲染内容时直接返回，避免无意义的离屏往返拷贝。
     pub fn render_onto(
         &self,
         bgra: &mut [u8],
@@ -940,6 +941,9 @@ impl AnnotationCanvas {
         clip: Option<PhysicalRect>,
         watermark_origin: Option<PhysicalPoint>,
     ) {
+        if !self.has_renderables() {
+            return;
+        }
         #[cfg(target_os = "windows")]
         if d2d::render_canvas_d2d(self, bgra, width, height, origin, clip, watermark_origin) {
             return;
