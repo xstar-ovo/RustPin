@@ -1,13 +1,13 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/rustpin-core",
-    "crates/rustpin-platform",
-    "crates/rustpin-capture",
-    "crates/rustpin-ocr",
-    "crates/rustpin-stitch",
-    "crates/rustpin-recorder",
-    "crates/rustpin-app",
+    "crates/rustshot-core",
+    "crates/rustshot-platform",
+    "crates/rustshot-capture",
+    "crates/rustshot-ocr",
+    "crates/rustshot-stitch",
+    "crates/rustshot-recorder",
+    "crates/rustshot-app",
 ]
 
 [workspace.package]
@@ -16,12 +16,12 @@ edition = "2021"
 license = "MIT"
 
 [workspace.dependencies]
-rustpin-core = { path = "crates/rustpin-core" }
-rustpin-platform = { path = "crates/rustpin-platform" }
-rustpin-capture = { path = "crates/rustpin-capture" }
-rustpin-ocr = { path = "crates/rustpin-ocr" }
-rustpin-stitch = { path = "crates/rustpin-stitch" }
-rustpin-recorder = { path = "crates/rustpin-recorder" }
+rustshot-core = { path = "crates/rustshot-core" }
+rustshot-platform = { path = "crates/rustshot-platform" }
+rustshot-capture = { path = "crates/rustshot-capture" }
+rustshot-ocr = { path = "crates/rustshot-ocr" }
+rustshot-stitch = { path = "crates/rustshot-stitch" }
+rustshot-recorder = { path = "crates/rustshot-recorder" }
 parley = "0.12"
 png = "0.18"
 resvg = { version = "0.49", default-features = false }
@@ -32,17 +32,17 @@ tracing = { version = "0.1", features = ["release_max_level_warn"] }
 ureq = { version = "3", default-features = false, features = ["native-tls"] }
 windows = "0.58"
 
-# 开发期也对纯像素/截屏/文本排版/SVG/GPU 渲染底层启用优化，保持 F1 毫秒级响应且不拖慢 rustpin-app 增量编译
-[profile.dev.package.rustpin-core]
+# 开发期也对纯像素/截屏/文本排版/SVG/GPU 渲染底层启用优化，保持 F1 毫秒级响应且不拖慢 rustshot-app 增量编译
+[profile.dev.package.rustshot-core]
 opt-level = 3
 
-[profile.dev.package.rustpin-capture]
+[profile.dev.package.rustshot-capture]
 opt-level = 3
 
-[profile.dev.package.rustpin-stitch]
+[profile.dev.package.rustshot-stitch]
 opt-level = 3
 
-[profile.dev.package.rustpin-recorder]
+[profile.dev.package.rustshot-recorder]
 opt-level = 3
 
 [profile.dev.package.xcap]
@@ -86,10 +86,10 @@ strip = "symbols"
 panic = "abort"
 
 # 像素编解码、截屏与拼接热点保留最高速度优化，其余 UI/控制模块优先压减体积
-[profile.release.package.rustpin-core]
+[profile.release.package.rustshot-core]
 opt-level = 3
 
-[profile.release.package.rustpin-capture]
+[profile.release.package.rustshot-capture]
 opt-level = 3
 
 [profile.release.package.png]
@@ -104,8 +104,8 @@ opt-level = 3
 [profile.release.package.miniz_oxide]
 opt-level = 3
 
-[profile.release.package.rustpin-stitch]
+[profile.release.package.rustshot-stitch]
 opt-level = 3
 
-[profile.release.package.rustpin-recorder]
+[profile.release.package.rustshot-recorder]
 opt-level = 3

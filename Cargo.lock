@@ -4466,19 +4466,19 @@ dependencies = [
 ]
 
 [[package]]
-name = "rustpin-app"
+name = "rustshot-app"
 version = "0.5.5"
 dependencies = [
  "parley",
  "png",
  "raw-window-handle",
  "resvg",
- "rustpin-capture",
- "rustpin-core",
- "rustpin-ocr",
- "rustpin-platform",
- "rustpin-recorder",
- "rustpin-stitch",
+ "rustshot-capture",
+ "rustshot-core",
+ "rustshot-ocr",
+ "rustshot-platform",
+ "rustshot-recorder",
+ "rustshot-stitch",
  "slint",
  "slint-build",
  "swash",
@@ -4488,7 +4488,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "rustpin-capture"
+name = "rustshot-capture"
 version = "0.5.5"
 dependencies = [
  "block2 0.6.2",
@@ -4498,7 +4498,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-foundation 0.3.2",
  "objc2-screen-capture-kit",
- "rustpin-core",
+ "rustshot-core",
  "thiserror 2.0.21",
  "tracing",
  "windows 0.58.0",
@@ -4506,7 +4506,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "rustpin-core"
+name = "rustshot-core"
 version = "0.5.5"
 dependencies = [
  "png",
@@ -4514,7 +4514,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "rustpin-ocr"
+name = "rustshot-ocr"
 version = "0.5.5"
 dependencies = [
  "objc2 0.6.5",
@@ -4523,14 +4523,14 @@ dependencies = [
  "ort",
  "png",
  "rqrr",
- "rustpin-core",
+ "rustshot-core",
  "thiserror 2.0.21",
  "ureq",
  "windows 0.58.0",
 ]
 
 [[package]]
-name = "rustpin-platform"
+name = "rustshot-platform"
 version = "0.5.5"
 dependencies = [
  "arboard",
@@ -4544,7 +4544,7 @@ dependencies = [
  "objc2-av-foundation",
  "png",
  "rfd",
- "rustpin-core",
+ "rustshot-core",
  "thiserror 2.0.21",
  "tracing",
  "tray-icon",
@@ -4552,7 +4552,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "rustpin-recorder"
+name = "rustshot-recorder"
 version = "0.5.5"
 dependencies = [
  "block2 0.6.2",
@@ -4564,16 +4564,16 @@ dependencies = [
  "objc2-core-video",
  "objc2-foundation 0.3.2",
  "objc2-screen-capture-kit",
- "rustpin-core",
+ "rustshot-core",
  "tracing",
  "windows 0.58.0",
 ]
 
 [[package]]
-name = "rustpin-stitch"
+name = "rustshot-stitch"
 version = "0.5.5"
 dependencies = [
- "rustpin-core",
+ "rustshot-core",
 ]
 
 [[package]]

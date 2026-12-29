@@ -1,0 +1,29 @@
+[package]
+name = "rustshot-ocr"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ort = { version = "=2.0.0-rc.10", default-features = false, features = ["std", "ndarray", "load-dynamic"] }
+rqrr = { workspace = true }
+rustshot-core = { workspace = true }
+thiserror = { workspace = true }
+ureq = { workspace = true }
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-core-foundation = "0.3"
+objc2-foundation = { version = "0.3", features = ["NSData", "NSDictionary", "NSArray", "NSString", "NSGeometry"] }
+png = "0.18"
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Globalization",
+    "Graphics_Imaging",
+    "Media_Ocr",
+    "Storage_Streams",
+    "Win32_Foundation",
+    "Win32_System_LibraryLoader",
+] }
