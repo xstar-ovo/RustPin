@@ -188,7 +188,7 @@ export component SettingsWindow inherits Window {
     callback history-reveal-item(int);
     callback history-delete-item(int);
     callback history-refresh-clicked();
-    callback history-confirm-clear-all();
+    callback history-confirm-clear-category();
 
     // ===================================================================
     // 左侧边栏（固定 196px，扁平无突出 Logo + 居中菜单 Tag + 底部居中版本 Tag）
@@ -519,7 +519,7 @@ export component SettingsWindow inherits Window {
                 reveal-item(idx) => { root.history-reveal-item(idx); }
                 delete-item(idx) => { root.history-delete-item(idx); }
                 refresh-clicked => { root.history-refresh-clicked(); }
-                confirm-clear-all => { root.history-confirm-clear-all(); }
+                confirm-clear-category => { root.history-confirm-clear-category(); }
             }
 
             if active-tab == 5: AboutPage {

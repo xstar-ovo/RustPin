@@ -1135,7 +1135,7 @@ fn drain_ui_cmds() {
                         ctx.settings_unchanged_pos =
                             applied.and_then(|(pos, fallback)| fallback.then_some(pos));
                     }
-                    let is_hist = tab == 5;
+                    let is_hist = tab == 4;
                     HISTORY_OPEN.store(is_hist, Ordering::SeqCst);
                     if is_hist {
                         sync_history_page_for_win(&w, true);

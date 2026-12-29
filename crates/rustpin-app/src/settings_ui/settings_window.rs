@@ -122,7 +122,7 @@ pub(super) fn ensure_settings_window(
 
     // 绑定历史记录页回调（与设置中心统一宿主，不再单独创建 HistoryWindow）
     bind_history_callbacks(&win);
-    if initial_tab == 5 {
+    if initial_tab == 4 {
         HISTORY_OPEN.store(true, Ordering::SeqCst);
         sync_history_page_for_win(&win, true);
     }

@@ -1,6 +1,6 @@
 //! 设置中心历史记录页宿主模块。
 //!
-//! 负责历史条目筛选、缩略图缓存、列表属性同步以及与 `SettingsWindow` 绑定的全部历史记录回调。
+//! 负责历史条目筛选、缩略图缓存、列表属性同步以及与 `SettingsWindow` 绑定的历史记录回调。
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -207,14 +207,13 @@ fn sync_history_page(win: &SettingsWindow, h: &HistoryCtxHandles, reload_from_di
     } else {
         format!("{shown} / {tab_total} 条")
     };
-    let clear_count = tab_total;
     win.set_history_items(slint::ModelRc::new(slint::VecModel::from(model)));
     win.set_history_category_index(category as i32);
     win.set_history_time_range_index(time_range as i32);
     win.set_history_search_text(search_raw.into());
     win.set_history_selected_index(sel_idx);
     win.set_history_total_count(total as i32);
-    win.set_history_clear_count(clear_count as i32);
+    win.set_history_clear_count(tab_total as i32);
     win.set_history_count_text(count_text.into());
 }
 
@@ -303,7 +302,7 @@ pub(super) fn bind_history_callbacks(win: &SettingsWindow) {
         let weak = win.as_weak();
         let handles = h.clone();
         win.on_tab_changed(move |tab| {
-            let is_hist = tab == 5;
+            let is_hist = tab == 4;
             HISTORY_OPEN.store(is_hist, Ordering::SeqCst);
             if let Some(w) = weak.upgrade() {
                 w.set_history_clear_confirm_open(false);
@@ -457,7 +456,7 @@ pub(super) fn bind_history_callbacks(win: &SettingsWindow) {
     {
         let weak = win.as_weak();
         let handles = h;
-        win.on_history_confirm_clear_all(move || {
+        win.on_history_confirm_clear_category(move || {
             let category = *handles.category.borrow();
             let notice = {
                 let mut store = handles.store.borrow_mut();
@@ -501,7 +500,7 @@ pub(super) fn refresh_history_on_slint_thread() {
             .and_then(|ctx| ctx.win.as_ref()?.upgrade())
     });
     if let Some(w) = win {
-        if w.get_active_tab() == 5 {
+        if w.get_active_tab() == 4 {
             sync_history_page_for_win(&w, true);
         }
     }

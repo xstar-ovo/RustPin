@@ -302,7 +302,7 @@ pub fn open_settings_history(
     active_hotkeys: ActiveHotkeys,
     on_saved: impl Fn(AppConfig) -> (ActiveHotkeys, Option<String>) + 'static,
 ) -> Result<(), PlatformError> {
-    slint_bridge::open_window(current, active_hotkeys, 5, on_saved)
+    slint_bridge::open_window(current, active_hotkeys, 4, on_saved)
 }
 
 /// 打开 Slint 设置中心并直接定位至“关于”页。
@@ -312,5 +312,5 @@ pub fn open_settings_about(
     _auto_start_update: bool,
     on_saved: impl Fn(AppConfig) -> (ActiveHotkeys, Option<String>) + 'static,
 ) -> Result<(), PlatformError> {
-    slint_bridge::open_window(current, active_hotkeys, 6, on_saved)
+    slint_bridge::open_window(current, active_hotkeys, 5, on_saved)
 }

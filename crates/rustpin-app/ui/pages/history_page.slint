@@ -85,7 +85,7 @@ export component HistoryPage inherits Rectangle {
     callback reveal-item(int);
     callback delete-item(int);
     callback refresh-clicked();
-    callback confirm-clear-all();
+    callback confirm-clear-category();
 
     property <[string]> category-labels: ["截图", "录屏", "贴图", "剪切板"];
     property <[string]> time-labels: ["全部", "今天", "近7天", "近30天"];
@@ -94,7 +94,7 @@ export component HistoryPage inherits Rectangle {
     background: transparent;
 
     // ===================================================================
-    // 顶部栏：下划线分类 Tab（14px 清晰大字） + 计数 + 刷新 + 筛选漏斗 + 清空全部
+    // 顶部栏：下划线分类 Tab（14px 清晰大字） + 计数 + 刷新 + 筛选漏斗 + 清空当前分类
     // ===================================================================
     top-bar := Rectangle {
         x: 0px;
@@ -823,7 +823,7 @@ export component HistoryPage inherits Rectangle {
     }
 
     // ===================================================================
-    // 清空全部二次确认弹窗遮罩
+    // 清空当前分类二次确认弹窗遮罩
     // ===================================================================
     if root.clear-confirm-open: Rectangle {
         x: -24px;
@@ -910,7 +910,7 @@ export component HistoryPage inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => {
                                 root.clear-confirm-open = false;
-                                root.confirm-clear-all();
+                                root.confirm-clear-category();
                             }
                         }
                     }
