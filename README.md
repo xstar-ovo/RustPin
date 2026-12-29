@@ -93,9 +93,9 @@ RustShot 是一款面向 Windows 10/11 与 macOS 14+（Apple Silicon）的桌面
 
 右键托盘图标，选择 **设置中心**，可以修改快捷键、保存目录、贴图外观、OCR 和自动启动等选项。
 
-- 默认保存目录：`%APPDATA%\RustShot\pictures`
-- 配置目录：`%APPDATA%\RustShot`
-- 截图历史：托盘 → 截图历史，可在设置中调整保留数量
+- 截图保存目录：默认为系统图片目录（Windows `%USERPROFILE%\Pictures`，macOS `~/Pictures`）；录屏保存目录默认为系统视频目录（Windows `%USERPROFILE%\Videos`，macOS `~/Movies`），均可在设置中修改
+- 配置与历史索引目录：`%APPDATA%\RustShot`（macOS 为 `~/Library/Application Support/RustShot`）
+- 历史记录：托盘 → 截图历史，默认保留 7 天，可在设置中调整保留天数；相同内容在对应分类内去重
 
 ---
 
@@ -122,7 +122,7 @@ RustShot 是一款面向 Windows 10/11 与 macOS 14+（Apple Silicon）的桌面
 - **需要安装吗？**<br>
   不需要。下载 `rustshot.exe` 后直接双击运行即可，也可以放进 U 盘随身使用。
 - **截图保存在哪里？**<br>
-  默认保存到 `%APPDATA%\RustShot\pictures`。可在 **设置中心 → 保存** 中修改目录，并开启“截图复制或贴图时自动保存 PNG”。
+  默认保存到系统图片目录（Windows `%USERPROFILE%\Pictures`，macOS `~/Pictures`）。可在 **设置中心 → 保存** 中修改目录，并开启“截图复制或贴图时自动保存 PNG”。
 - **录屏保存在哪里？**<br>
   保存在设置中心配置的保存目录。录屏结束后，点击右下角完成通知即可在资源管理器中定位文件。
 - **OCR 没有结果怎么办？**<br>
