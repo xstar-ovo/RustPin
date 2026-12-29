@@ -4,9 +4,10 @@
 
 # RustShot
 
-**一款轻量、顺手的 Windows 截图与屏幕工作流工具**
+**一款轻量、顺手的跨平台截图与屏幕工作流工具**
 
 [![Windows](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0078D6.svg?logo=windows)](https://github.com/xstar-ovo/RustPin)
+[![macOS](https://img.shields.io/badge/Platform-macOS%2014%2B%20Apple%20Silicon-000000.svg?logo=apple)](https://github.com/xstar-ovo/RustPin)
 [![Download](https://img.shields.io/badge/Download-GitHub%20Releases-2589FF.svg)](https://github.com/xstar-ovo/RustPin/releases)
 [![Portable](https://img.shields.io/badge/Release-单文件绿色版-2EA043.svg)](https://github.com/xstar-ovo/RustPin/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
@@ -23,7 +24,7 @@
 
 ## RustShot 能做什么？
 
-RustShot 是一款面向 Windows 的桌面截图工具。按下快捷键即可截图、标注、复制或保存，也可以把截图固定在屏幕最上层，方便对照资料、整理教程或做演示。
+RustShot 是一款面向 Windows 10/11 与 macOS 14+（Apple Silicon）的桌面截图工具。按下快捷键即可截图、标注、复制或保存，也可以把截图固定在屏幕最上层，方便对照资料、整理教程或做演示。
 
 它适合这些场景：
 

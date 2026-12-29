@@ -2,7 +2,7 @@
 
 感谢你关注并参与 **RustShot** 的开源协作！
 
-RustShot 是一款面向 Windows 10/11 的 **极致轻量单文件（~1 MB 级）、零外部重型运行时、原生 Win32/DXGI/DirectWrite** 桌面截图、矢量标注、贴图、多引擎 OCR、双向长截图与区域录屏工具。
+RustShot 是一款面向 Windows 10/11 与 macOS 14+（Apple Silicon）的**轻量单文件**桌面截图、矢量标注、贴图、多引擎 OCR、双向长截图与区域录屏工具：Windows 端抓屏/渲染基于原生 Win32/DXGI/DirectWrite，macOS 端基于原生 ScreenCaptureKit/AVFoundation/CoreGraphics，界面由 Slint 驱动。
 
 本项目采用 **`uat` 作为默认集成分支与发布基准、`dev` 仅用于同步上游仓库** 的分支协作模型。为降低沟通与评审成本，请在提交 Issue 或 Pull Request 前阅读本指南。
 
@@ -33,8 +33,8 @@ upstream/dev -> dev ->（按需合并）-> uat
 欢迎通过 GitHub Issues 反馈问题或建议：
 
 1. **先查重与 FAQ**：提交前先查阅 [README 常见问题（FAQ）](README.md#常见问题faq) 并搜索现有 Issues，避免重复。
-2. **Bug 反馈提供定位要素**：填写 **RustShot 版本 + Windows 版本**（涉及多屏/DPI/HDR 或特定 OCR 引擎时一并注明）、简明复现步骤与现象；必要时附 `%APPDATA%\RustShot\error.log` 片段或截图。
-3. **功能建议说清场景**：说明**使用场景、当前痛点与期望交互**，并兼顾 RustShot **~1 MB 单文件轻量定位**。
+2. **Bug 反馈提供定位要素**：填写 **RustShot 版本 + 系统版本**（Windows 10/11 或 macOS 版本；涉及多屏/DPI/HDR 或特定 OCR 引擎时一并注明）、简明复现步骤与现象；必要时附 `%APPDATA%\RustShot\error.log`（macOS 为应用数据目录下的 `error.log`）片段或截图。
+3. **功能建议说清场景**：说明**使用场景、当前痛点与期望交互**，并兼顾 RustShot **轻量单文件定位**。
 4. **隐私脱敏**：**严禁提交** AI OCR API Key、代理密码或未经打码的个人隐私截图/日志。
 
 ---
@@ -67,14 +67,13 @@ upstream/dev -> dev ->（按需合并）-> uat
     ```
   - **Bug 修复建议提供“旧代码失败 / 复现 → 新代码通过 / 修复”的对照证据**（优先通过新增回归单元测试证明，纯 Win32/UI 交互问题可附前后截图或录屏）。
   - 涉及新增依赖、编译选项或较大改动时，请执行 `cargo build --release` 并在 PR 中记录单文件体积变化。
-  - 涉及界面、多屏、DPI、HDR、录屏或热键时，请附上 Windows 真机实测说明及对比截图/GIF。
+  - 涉及界面、多屏、DPI、HDR、录屏或热键时，请附上对应平台（Windows / macOS）真机实测说明及对比截图/GIF。
   - **未运行的检查必须在 PR 描述中逐条写明原因，不可省略隐瞒。**
 - **AI / Agent 辅助 PR 规范**：
   - 欢迎使用 AI 编程工具提效，但**贡献者须对提交的每一行代码与测试结果承担全部责任**。
   - 由 AI Agent 自动生成的 PR **须先以 Draft 状态发起**，待人工逐行审阅、补齐本地实测与回归验证证据后再转为 Ready for review；缺乏验证证据或未跑本地检查的 PR 不会进入正式评审。
 - **自动化门禁**：
-  - `CI`（`windows-check` / `CI Gate`）为必过检查；任一失败、取消或未通过前，PR 不可合入。
-  - 仓库仅保留 Windows CI 与 Windows Release 两条工作流，不包含 macOS CI、PR Check 或自动化 Issue/PR 模板。
+  - `CI` 工作流中 `windows-check` 与 `CI Gate` 为必过检查；`macos-check`（`cargo check --workspace --target aarch64-apple-darwin`）当前为非阻塞项。`Release` 工作流负责发布构建。仓库不包含 PR Check 或自动化 Issue/PR 模板。
 
 ---
 
@@ -130,25 +129,25 @@ fix: fix bug / chore: 更新代码（摘要空泛无信息量）
 
 7 个 crate 保持清晰的单向依赖，不跨层耦合：
 
-- `crates/rustshot-core`：纯几何、物理像素、色彩/HDR 色调映射与图像编解码；**禁止引入任何 Win32 依赖**。
-- `crates/rustshot-platform`：Windows HAL（DPI、多屏、热键、托盘、剪贴板、单实例、内存修剪）。
-- `crates/rustshot-capture`：DXGI / GDI 抓屏与 DWM / UIA 智能吸附。
-- `crates/rustshot-ocr`：多引擎 OCR（本地 MMMojo / Windows 原生 / PP-OCR / AI 三协议）。
+- `crates/rustshot-core`：纯几何、物理像素、色彩/HDR 色调映射与图像编解码；**禁止引入任何平台/UI 依赖**。
+- `crates/rustshot-platform`：跨平台系统集成层（`Platform` trait + Windows/macOS/stub 后端：DPI、多屏、热键、托盘、剪贴板、单实例、开机自启、对话框、内存修剪、原子写入）。
+- `crates/rustshot-capture`：Windows DXGI / GDI 抓屏与 DWM / UIA 智能吸附；macOS ScreenCaptureKit；其他平台复用 `xcap`。
+- `crates/rustshot-ocr`：多引擎 OCR（本地 MMMojo / Windows 原生 / PP-OCR / macOS Vision / AI 三协议）。
 - `crates/rustshot-stitch`：双向滚动长截图拼接算法。
-- `crates/rustshot-recorder`：原生 Media Foundation MP4 与零依赖 GIF89a 编码。
-- `crates/rustshot-app`：主事件循环、UI 渲染、标注画布、配置持久化与在线更新。
+- `crates/rustshot-recorder`：原生 MP4（Windows Media Foundation / macOS AVAssetWriter）与零依赖 GIF89a 编码。
+- `crates/rustshot-app`：Slint 主事件循环、UI 渲染、标注画布、配置持久化与在线更新。
 
 ### 2. 轻量单文件约束
 
-- Release 构建开启 `opt-level = "z"`、`lto = "fat"`、`strip = "symbols"`、`panic = "abort"` 与重型 DLL 延迟加载，致力于将便携单文件控制在 **~1 MB 级**。
-- **禁止随意引入重型第三方 crate**（如 `serde`、`reqwest`、`tokio`、`clap` 等）。优先使用标准库、`windows` crate 与项目既有轻量实现；确需引入新依赖时须在 PR 中评估体积与编译耗时影响。
+- Release 构建开启 `opt-level = "z"`、`lto = "fat"`、`strip = "symbols"`、`panic = "abort"` 与重型 DLL 延迟加载，保持便携单文件体积精简。
+- **禁止随意引入重型第三方 crate**（如 `serde`、`reqwest`、`tokio`、`clap` 等）。优先使用标准库、`windows` crate、已有依赖（Slint、`ureq`、`ort`、objc2 等）与项目既有轻量实现；确需引入新依赖时须在 PR 中评估体积与编译耗时影响。
 
-### 3. 代码风格、模块化与 Windows 安全规范
+### 3. 代码风格、模块化与平台安全规范
 
 - 严格遵守根目录 [`rustfmt.toml`](rustfmt.toml)（Edition 2021、`max_width = 100`、4 空格、LF）。
 - 避免单个文件职责无限膨胀，优先按关注点拆分模块（参考 `settings_ui/`、`session/`、`canvas/`、`record_ui/`、`render/`），将纯逻辑从 Win32 调用中剥离以利于单元测试。
 - 模块顶层使用 `//!`、公开接口与关键算法使用 `///` 编写简洁中文注释；行内注释重点解释“为什么这样做”。
-- 所有 Win32 `unsafe` 代码块保持最小作用域，系统句柄/GDI/D2D/WinHTTP 资源必须通过 RAII `Drop` 类型管理。
+- 所有平台 `unsafe` 代码块（Win32 / objc2）保持最小作用域，系统句柄/GDI/D2D/CG 资源必须通过 RAII `Drop` 类型管理。
 - 持有 `thread_local! RefCell` 借用期间**禁止调用可能触发嵌套消息循环的 Win32 API**（如模态弹窗、文件对话框）。
 - 耗时任务（网络、OCR、下载、编码）必须运行在后台线程并通过消息回传 UI 线程；调用外部命令行工具必须附加 `.creation_flags(0x0800_0000)`（`CREATE_NO_WINDOW`）防止弹出黑框。
 - 瞬态窗口关闭后注意调用内存回收路径；Release 构建关键异常日志使用 `tracing::warn!` / `tracing::error!`。
@@ -162,6 +161,7 @@ fix: fix bug / chore: 更新代码（摘要空泛无信息量）
 - Windows 10 / 11（x64）
 - [Rust 工具链](https://rustup.rs/)（`x86_64-pc-windows-msvc`，含 `rustfmt`、`clippy` 组件）
 - Visual Studio 2022 或 Build Tools（勾选 **使用 C++ 的桌面开发**）
+- （可选）macOS 14+（Apple Silicon）需安装 Xcode Command Line Tools 与 Rust `aarch64-apple-darwin` 目标，构建/打包见 README
 
 ### 启用仓库级 pre-commit 钩子
 
