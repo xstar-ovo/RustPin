@@ -42,7 +42,6 @@ use self::layout::{
 };
 use self::worker::{AnnotationBurnBus, RecorderWorker, WorkerParams};
 
-pub(crate) use self::worker::record_output_dir;
 pub use self::worker::RecordFinishNotice;
 
 /// 注册在主控制器窗口上的录屏 Esc 热键 ID。

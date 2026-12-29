@@ -212,14 +212,6 @@ impl Drop for RecorderWorker {
     }
 }
 
-pub(crate) fn record_output_dir(cfg: &AppConfig) -> PathBuf {
-    let custom = cfg.save_dir.trim();
-    if !custom.is_empty() {
-        return PathBuf::from(custom);
-    }
-    AppConfig::pictures_dir()
-}
-
 fn build_record_save_path(format: RecordFormat) -> PathBuf {
     let cfg = AppConfig::load();
     let prefix = if cfg.file_prefix.trim().is_empty() {
@@ -237,7 +229,7 @@ fn build_record_save_path(format: RecordFormat) -> PathBuf {
     };
     let filename = format!("{prefix}_Record_{stamp}.{}", format.extension());
 
-    let preferred_dir = record_output_dir(&cfg);
+    let preferred_dir = cfg.record_output_dir();
     if std::fs::create_dir_all(&preferred_dir).is_ok() {
         return preferred_dir.join(filename);
     }
