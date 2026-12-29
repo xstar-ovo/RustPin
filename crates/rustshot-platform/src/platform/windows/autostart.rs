@@ -6,7 +6,7 @@
 //! - **管理员轨（免 UAC 自启）**：通过 Win32 COM (`ITaskService`) 直接注册 UTF-16 任务 XML，
 //!   绑定当前用户 SID、`HighestAvailable`、`DisallowStartIfOnBatteries=false` 与
 //!   `ExecutionTimeLimit=PT0S`，既避免 `/TR` 路径转义问题，也避免笔记本电池不触发与 72 小时被杀。
-//! - 每次切换均会静默清理旧版 `RustPin` 遗留的启动快捷方式、计划任务与注册表项，确保升级后无双启残留。
+//! - 每次切换均会静默清理旧版遗留的 `HKCU\...\Run\RustShot` 注册表项，确保无双启残留。
 
 use std::ffi::c_void;
 use std::fs;
@@ -45,12 +45,9 @@ use crate::traits::AutoStartMode;
 
 const SHORTCUT_FILENAME: &str = "RustShot.lnk";
 const TASK_NAME: &str = "RustShot";
-const LEGACY_SHORTCUT_FILENAME: &str = "RustPin.lnk";
-const LEGACY_TASK_NAME: &str = "RustPin";
 const AUTO_START_ARG: &str = "--auto-start";
 const RUN_REG_SUBKEY: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
 const RUN_VALUE_NAME: PCWSTR = w!("RustShot");
-const LEGACY_RUN_VALUE_NAME: PCWSTR = w!("RustPin");
 const SECURITY_NT_AUTHORITY: [u8; 6] = [0, 0, 0, 0, 0, 5];
 const SECURITY_NT_NON_UNIQUE: u32 = 21;
 const DOMAIN_USER_RID_ADMIN: u32 = 500;
@@ -215,35 +212,29 @@ pub fn spawn_elevated(args: &str) -> io::Result<bool> {
     }
 }
 
-/// 按双轨策略同步当前用户开机自启状态，并自动清理旧版 RustPin 与异轨残留。
+/// 按双轨策略同步当前用户开机自启状态，并自动清理旧版注册表与异轨残留。
 pub fn set_auto_start(mode: AutoStartMode) -> io::Result<()> {
     let effective = resolve_effective_mode(mode, is_builtin_admin_account());
     match effective {
         AutoStartMode::Disabled => {
             remove_startup_shortcut()?;
-            remove_legacy_startup_shortcut()?;
             remove_legacy_run_reg();
             remove_scheduled_task()?;
-            remove_legacy_scheduled_task()?;
             Ok(())
         }
         AutoStartMode::Standard => {
             let exe = std::env::current_exe()?;
-            // 先移除可能存在的计划任务（含旧版 RustPin 高权限任务），无权删除时立即报错，防止双开。
+            // 先移除可能存在的计划任务（若存在高权限任务但当前无权删除则立即报错，防止双开）。
             remove_scheduled_task()?;
-            remove_legacy_scheduled_task()?;
             create_startup_shortcut(&exe)?;
-            remove_legacy_startup_shortcut()?;
             remove_legacy_run_reg();
             Ok(())
         }
         AutoStartMode::Elevated => {
             let exe = std::env::current_exe()?;
-            // 先注册计划任务，成功后再清理 `.lnk`、旧任务与旧注册表，避免提权失败导致原自启丢失。
+            // 先注册计划任务，成功后再清理 `.lnk` 与旧注册表，避免提权失败导致原自启丢失。
             register_elevated_task(&exe)?;
             remove_startup_shortcut()?;
-            remove_legacy_startup_shortcut()?;
-            remove_legacy_scheduled_task()?;
             remove_legacy_run_reg();
             Ok(())
         }
@@ -263,12 +254,11 @@ pub fn auto_start_needs_sync(expected_mode: AutoStartMode, recorded_exe: &str) -
     let exe_matches = !recorded_exe.is_empty() && recorded_exe.eq_ignore_ascii_case(&exe_str);
     let has_legacy_reg = legacy_run_reg_exists();
     let has_lnk = startup_shortcut_path().is_ok_and(|p| p.is_file());
-    let has_legacy_lnk = legacy_startup_shortcut_path().is_ok_and(|p| p.is_file());
 
     match effective {
         AutoStartMode::Disabled => false,
-        AutoStartMode::Standard => !exe_matches || !has_lnk || has_legacy_reg || has_legacy_lnk,
-        AutoStartMode::Elevated => !exe_matches || has_lnk || has_legacy_reg || has_legacy_lnk,
+        AutoStartMode::Standard => !exe_matches || !has_lnk || has_legacy_reg,
+        AutoStartMode::Elevated => !exe_matches || has_lnk || has_legacy_reg,
     }
 }
 
@@ -317,20 +307,12 @@ fn current_user_sid_string() -> io::Result<String> {
 }
 
 fn startup_shortcut_path() -> io::Result<PathBuf> {
-    startup_shortcut_path_named(SHORTCUT_FILENAME)
-}
-
-fn legacy_startup_shortcut_path() -> io::Result<PathBuf> {
-    startup_shortcut_path_named(LEGACY_SHORTCUT_FILENAME)
-}
-
-fn startup_shortcut_path_named(filename: &str) -> io::Result<PathBuf> {
     let raw = unsafe { SHGetKnownFolderPath(&FOLDERID_Startup, KF_FLAG_DEFAULT, None) }
         .map_err(io::Error::from)?;
     let _guard = CoTaskMemPwstr(raw);
     let dir = unsafe { raw.to_string() }
         .map_err(|e| io::Error::other(format!("invalid Startup folder path: {e}")))?;
-    Ok(PathBuf::from(dir).join(filename))
+    Ok(PathBuf::from(dir).join(SHORTCUT_FILENAME))
 }
 
 fn create_startup_shortcut(exe_path: &Path) -> io::Result<()> {
@@ -364,27 +346,20 @@ fn create_startup_shortcut(exe_path: &Path) -> io::Result<()> {
 }
 
 fn remove_startup_shortcut() -> io::Result<()> {
-    remove_startup_shortcut_file(&startup_shortcut_path()?)
-}
-
-fn remove_legacy_startup_shortcut() -> io::Result<()> {
-    remove_startup_shortcut_file(&legacy_startup_shortcut_path()?)
-}
-
-fn remove_startup_shortcut_file(lnk_path: &Path) -> io::Result<()> {
-    match fs::remove_file(lnk_path) {
+    let lnk_path = startup_shortcut_path()?;
+    match fs::remove_file(&lnk_path) {
         Ok(()) => Ok(()),
         Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(err) => Err(err),
     }
 }
 
-fn run_reg_value_exists(value_name: PCWSTR) -> bool {
+fn legacy_run_reg_exists() -> bool {
     let status = unsafe {
         RegGetValueW(
             HKEY_CURRENT_USER,
             RUN_REG_SUBKEY,
-            value_name,
+            RUN_VALUE_NAME,
             RRF_RT_REG_SZ,
             None,
             None,
@@ -394,11 +369,7 @@ fn run_reg_value_exists(value_name: PCWSTR) -> bool {
     status.is_ok()
 }
 
-fn legacy_run_reg_exists() -> bool {
-    run_reg_value_exists(RUN_VALUE_NAME) || run_reg_value_exists(LEGACY_RUN_VALUE_NAME)
-}
-
-/// 原生 Win32 静默清理旧版本遗留的 `HKCU\...\Run\RustPin` 与 `Run\RustShot` 键值（不拉起 `reg.exe`）。
+/// 原生 Win32 静默清理旧版本遗留的 `HKCU\...\Run\RustShot` 键值（不拉起 `reg.exe`）。
 fn remove_legacy_run_reg() {
     let mut raw_key = HKEY::default();
     let status = unsafe {
@@ -413,7 +384,6 @@ fn remove_legacy_run_reg() {
     if status.is_ok() {
         let key = OwnedHKey(raw_key);
         let _ = unsafe { RegDeleteValueW(key.0, RUN_VALUE_NAME) };
-        let _ = unsafe { RegDeleteValueW(key.0, LEGACY_RUN_VALUE_NAME) };
     }
 }
 
@@ -430,16 +400,8 @@ fn connect_root_task_folder(
 }
 
 fn remove_scheduled_task() -> io::Result<()> {
-    remove_scheduled_task_by_name(TASK_NAME)
-}
-
-fn remove_legacy_scheduled_task() -> io::Result<()> {
-    remove_scheduled_task_by_name(LEGACY_TASK_NAME)
-}
-
-fn remove_scheduled_task_by_name(task_name: &str) -> io::Result<()> {
     let (_com, folder) = connect_root_task_folder()?;
-    match unsafe { folder.DeleteTask(&BSTR::from(task_name), 0) } {
+    match unsafe { folder.DeleteTask(&BSTR::from(TASK_NAME), 0) } {
         Ok(()) => Ok(()),
         Err(err)
             if err.code() == ERROR_FILE_NOT_FOUND.to_hresult()
