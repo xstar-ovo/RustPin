@@ -880,7 +880,9 @@ fn init_slint_ctx_on_current_thread() {
             history_store: std::rc::Rc::new(RefCell::new(
                 crate::history::HistoryStore::open_default(),
             )),
-            history_category: std::rc::Rc::new(RefCell::new(crate::history::HistoryCategory::All)),
+            history_category: std::rc::Rc::new(RefCell::new(
+                crate::history::HistoryCategory::Screenshot,
+            )),
             history_time_range: std::rc::Rc::new(RefCell::new(
                 crate::history::HistoryTimeRange::All,
             )),

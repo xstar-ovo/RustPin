@@ -22,7 +22,6 @@ const TEXT_PREVIEW_CHARS: usize = 140;
 /// 历史记录分类 tab。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HistoryCategory {
-    All,
     Screenshot,
     Recording,
     Pin,
@@ -32,17 +31,15 @@ pub enum HistoryCategory {
 impl HistoryCategory {
     pub const fn from_index(idx: i32) -> Self {
         match idx {
-            1 => Self::Screenshot,
-            2 => Self::Recording,
-            3 => Self::Pin,
-            4 => Self::Clipboard,
-            _ => Self::All,
+            1 => Self::Recording,
+            2 => Self::Pin,
+            3 => Self::Clipboard,
+            _ => Self::Screenshot,
         }
     }
 
     pub const fn key(self) -> &'static str {
         match self {
-            Self::All => "all",
             Self::Screenshot => "screenshot",
             Self::Recording => "recording",
             Self::Pin => "pin",
@@ -52,7 +49,6 @@ impl HistoryCategory {
 
     pub fn from_key(key: &str) -> Option<Self> {
         match key {
-            "all" => Some(Self::All),
             "screenshot" => Some(Self::Screenshot),
             "recording" => Some(Self::Recording),
             "pin" => Some(Self::Pin),
@@ -71,14 +67,6 @@ impl HistoryCategory {
             Self::Clipboard
         } else {
             Self::Screenshot
-        }
-    }
-
-    pub const fn matches(self, filter: Self) -> bool {
-        match filter {
-            // 「全部」仅展示截图工具自身数据（截图 / 录屏 / 贴图），不包含系统剪切板内容。
-            Self::All => !matches!(self, Self::Clipboard),
-            _ => (self as u8) == (filter as u8),
         }
     }
 }
@@ -522,27 +510,10 @@ impl HistoryStore {
         }
     }
 
-    /// 清空全部历史记录（仅清理仓库内部缓存文件，保留外部录屏成品）。
-    pub fn clear(&mut self) {
-        let removed = std::mem::take(&mut self.entries);
-        for e in &removed {
-            self.remove_entry_files(e);
-        }
-        self.last_clipboard_hash = None;
-        self.save_index();
-    }
-
-    /// 按当前所在分类清空历史记录，返回实际删除条数。
-    /// - `All`：清空全部记录（包含剪切板历史）；
-    /// - 其余分类：仅清空该分类自身记录。
+    /// 清空指定分类的历史记录，返回实际删除条数。
     ///
     /// 仅清理仓库内部缓存文件，绝不删除外部录屏视频或系统当前剪贴板。
     pub fn clear_category(&mut self, category: HistoryCategory) -> usize {
-        if category == HistoryCategory::All {
-            let count = self.entries.len();
-            self.clear();
-            return count;
-        }
         let mut kept = Vec::with_capacity(self.entries.len());
         let mut removed = Vec::new();
         for entry in std::mem::take(&mut self.entries) {

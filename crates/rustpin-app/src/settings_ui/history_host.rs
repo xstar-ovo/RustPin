@@ -168,7 +168,7 @@ fn sync_history_page(win: &SettingsWindow, h: &HistoryCtxHandles, reload_from_di
     let mut tab_total = 0usize;
     let mut model = Vec::new();
     for entry in store.entries() {
-        if !entry.category.matches(category) {
+        if entry.category != category {
             continue;
         }
         tab_total += 1;
@@ -207,11 +207,7 @@ fn sync_history_page(win: &SettingsWindow, h: &HistoryCtxHandles, reload_from_di
     } else {
         format!("{shown} / {tab_total} 条")
     };
-    let clear_count = if category == crate::history::HistoryCategory::All {
-        total
-    } else {
-        tab_total
-    };
+    let clear_count = tab_total;
     win.set_history_items(slint::ModelRc::new(slint::VecModel::from(model)));
     win.set_history_category_index(category as i32);
     win.set_history_time_range_index(time_range as i32);
@@ -473,9 +469,6 @@ pub(super) fn bind_history_callbacks(win: &SettingsWindow) {
                     .borrow_mut()
                     .retain(|id, _| alive.contains(id));
                 match category {
-                    crate::history::HistoryCategory::All => {
-                        format!("已清空全部 {removed} 条历史记录")
-                    }
                     crate::history::HistoryCategory::Screenshot => {
                         format!("已清空 {removed} 条截图记录")
                     }

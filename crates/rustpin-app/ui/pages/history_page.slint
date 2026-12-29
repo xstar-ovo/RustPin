@@ -64,7 +64,7 @@ component CardIconBtn inherits Rectangle {
 // Tab 5: 统一历史记录（下划线大字 Tab + 漏斗筛选浮层 + 卡片内纯图标操作 + 清空二次确认）
 export component HistoryPage inherits Rectangle {
     in-out property <[HistoryItem]> items: [];
-    in-out property <int> category-index: 0;      // 0全部 1截图 2录屏 3贴图 4剪切板
+    in-out property <int> category-index: 0;      // 0截图 1录屏 2贴图 3剪切板
     in-out property <int> time-range-index: 0;    // 0全部时间 1今天 2近7天 3近30天
     in-out property <string> search-text: "";
     in-out property <int> selected-index: -1;
@@ -87,7 +87,7 @@ export component HistoryPage inherits Rectangle {
     callback refresh-clicked();
     callback confirm-clear-all();
 
-    property <[string]> category-labels: ["全部", "截图", "录屏", "贴图", "剪切板"];
+    property <[string]> category-labels: ["截图", "录屏", "贴图", "剪切板"];
     property <[string]> time-labels: ["全部", "今天", "近7天", "近30天"];
     property <bool> has-active-filter: root.time-range-index != 0 || root.search-text != "";
 
@@ -860,20 +860,16 @@ export component HistoryPage inherits Rectangle {
                 spacing: 12px;
 
                 Text {
-                    text: root.category-index == 0
-                        ? "确认清空全部历史记录？"
-                        : "确认清空全部「" + root.category-labels[root.category-index] + "」记录？";
+                    text: "确认清空全部「" + root.category-labels[root.category-index] + "」记录？";
                     font-size: 16px;
                     font-weight: 700;
                     color: Palette.text-primary;
                 }
 
                 Text {
-                    text: root.category-index == 0
-                        ? "将永久删除全部 " + root.clear-count + " 条历史记录（含剪切板）及仓库内缓存文件（外部已保存的录屏视频和系统当前剪贴板不会受影响），此操作不可撤销。"
-                        : root.category-index == 2
+                    text: root.category-index == 1
                         ? "将永久删除全部 " + root.clear-count + " 条录屏历史记录及缩略图（外部已保存的录屏视频不会受影响），此操作不可撤销。"
-                        : root.category-index == 4
+                        : root.category-index == 3
                         ? "将永久删除全部 " + root.clear-count + " 条剪切板历史记录及仓库内副本（系统当前剪贴板内容不会受影响），此操作不可撤销。"
                         : "将永久删除全部 " + root.clear-count + " 条「" + root.category-labels[root.category-index] + "」记录及仓库内缓存文件，此操作不可撤销。";
                     font-size: 12px;
