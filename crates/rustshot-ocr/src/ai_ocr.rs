@@ -47,6 +47,8 @@ pub struct AiVisionOcrConfig {
     pub model: String,
     /// 识别提示词，可按需自定义排版或语言要求
     pub prompt: String,
+    /// 系统代理地址（由应用层读取，避免 OCR crate 依赖平台层）
+    pub proxy: Option<String>,
 }
 
 impl Default for AiVisionOcrConfig {
@@ -57,11 +59,12 @@ impl Default for AiVisionOcrConfig {
             api_key: String::new(),
             model: String::new(),
             prompt: "请准确识别图片中的所有文字，保持原有换行与段落结构，仅输出识别到的纯文本，不要添加任何解释或 Markdown 代码块标记。".into(),
+            proxy: None,
         }
     }
 }
 
-/// 基于多模态 AI 模型的 OCR 引擎实现（通过 Windows 原生 WinHTTP 发送多协议请求）。
+/// 基于多模态 AI 模型的 OCR 引擎实现（通过 `ureq` + 系统原生 TLS 发送多协议请求）。
 pub struct AiVisionOcrEngine {
     config: AiVisionOcrConfig,
 }
@@ -102,11 +105,12 @@ impl AiVisionOcrEngine {
             "Reply OK",
             Some(16),
         );
-        let (status, resp) = winhttp_post_json(
+        let (status, resp) = http_post_json(
             self.config.protocol,
             &endpoint,
             self.config.api_key.trim(),
             body.as_bytes(),
+            self.config.proxy.as_deref(),
         )?;
         if !(200..300).contains(&status) {
             return Err(OcrError::Failed(format_http_error(status, &resp)));
@@ -155,11 +159,12 @@ impl OcrEngine for AiVisionOcrEngine {
             self.config.prompt.trim(),
             &b64,
         );
-        let (status, resp) = winhttp_post_json(
+        let (status, resp) = http_post_json(
             self.config.protocol,
             &endpoint,
             self.config.api_key.trim(),
             body.as_bytes(),
+            self.config.proxy.as_deref(),
         )?;
         if !(200..300).contains(&status) {
             return Err(OcrError::Failed(format_http_error(status, &resp)));
@@ -352,11 +357,12 @@ pub(crate) fn parse_url(url: &str) -> Result<(bool, String, u16, String), OcrErr
     Ok((https, host, port, path.to_string()))
 }
 
-pub(crate) fn winhttp_post_json(
+pub(crate) fn http_post_json(
     protocol: AiApiProtocol,
     url: &str,
     api_key: &str,
     body: &[u8],
+    proxy: Option<&str>,
 ) -> Result<(u32, String), OcrError> {
     let trimmed_key = api_key.trim();
     let mut headers: Vec<(&str, String)> = vec![
@@ -377,20 +383,21 @@ pub(crate) fn winhttp_post_json(
         }
     }
     let header_refs: Vec<(&str, &str)> = headers.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    winhttp_post_with_headers(url, &header_refs, body, 60_000)
+    http_post_with_headers(url, &header_refs, body, 60_000, proxy)
 }
 
 /// 发送带自定义请求头的跨平台 HTTP/HTTPS POST 请求（基于 `ureq` + 系统原生 TLS），
 /// 供 AI 视觉 OCR 复用。
-pub(crate) fn winhttp_post_with_headers(
+pub(crate) fn http_post_with_headers(
     url: &str,
     headers: &[(&str, &str)],
     body: &[u8],
     recv_timeout_ms: i32,
+    proxy: Option<&str>,
 ) -> Result<(u32, String), OcrError> {
     let _ = parse_url(url)?;
     let recv_ms = recv_timeout_ms.max(1_000) as u64;
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    let mut builder = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(10)))
         .timeout_send_body(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_millis(recv_ms)))
@@ -402,9 +409,11 @@ pub(crate) fn winhttp_post_with_headers(
                 .provider(ureq::tls::TlsProvider::NativeTls)
                 .root_certs(ureq::tls::RootCerts::PlatformVerifier)
                 .build(),
-        )
-        .build()
-        .into();
+        );
+    if let Some(proxy) = proxy.and_then(|url| ureq::Proxy::new(url).ok()) {
+        builder = builder.proxy(Some(proxy));
+    }
+    let agent: ureq::Agent = builder.build().into();
 
     let mut req = agent.post(url);
     for (k, v) in headers {
