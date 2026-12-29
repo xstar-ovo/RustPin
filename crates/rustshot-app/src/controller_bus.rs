@@ -1,15 +1,13 @@
 //! 跨平台主控制器消息总线。
 //!
-//! 将原先分散在各模块中的 11 条 Win32 `WM_USER` + `PostMessageW` 裸指针消息
-//! 统一收敛为类型安全的 [`ControllerMsg`] 队列与可插拔唤醒回调：
-//! - 现阶段 Windows 主线程注册 `WM_CONTROLLER_WAKE` 唤醒器；
-//! - 后续主循环迁入 Slint 事件循环后，只需将唤醒器替换为 `slint::invoke_from_event_loop` 即可零改动复用。
+//! 各后台线程、平台桥接窗口与 Slint UI 回调统一通过类型安全的 [`ControllerMsg`] 队列投递到主线程，
+//! 并由主线程注册的唤醒回调即时唤醒（Slint 主循环使用 `slint::invoke_from_event_loop`）。
 
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use rustshot_core::CapturedFrame;
 
-type Waker = Box<dyn Fn() + Send + Sync>;
+type Waker = Arc<dyn Fn() + Send + Sync>;
 
 static QUEUE: OnceLock<Mutex<Vec<ControllerMsg>>> = OnceLock::new();
 static WAKER: OnceLock<Mutex<Option<Waker>>> = OnceLock::new();
@@ -62,7 +60,7 @@ fn waker() -> &'static Mutex<Option<Waker>> {
 pub(crate) fn set_waker(callback: impl Fn() + Send + Sync + 'static) {
     let has_pending = queue().lock().is_ok_and(|q| !q.is_empty());
     if let Ok(mut slot) = waker().lock() {
-        *slot = Some(Box::new(callback));
+        *slot = Some(Arc::new(callback));
     }
     if has_pending {
         wake();
@@ -77,10 +75,10 @@ pub(crate) fn clear_waker() {
 }
 
 fn wake() {
-    if let Ok(slot) = waker().lock() {
-        if let Some(cb) = slot.as_ref() {
-            cb();
-        }
+    // 锁外调用回调，避免回调内重入 send/wake 或切换事件循环时自死锁。
+    let cb = waker().lock().ok().and_then(|slot| slot.clone());
+    if let Some(cb) = cb {
+        cb();
     }
 }
 
