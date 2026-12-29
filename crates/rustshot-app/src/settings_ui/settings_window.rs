@@ -36,9 +36,9 @@ use super::settings_helpers::{
     sync_startup_status_to_ui,
 };
 use super::{
-    controller_bus, request_save, send_ui_cmd, ControllerMsg, SettingsWindow, UiCmd,
-    DETECT_OCR_BUSY, HISTORY_OPEN, ISSUES_URL, IS_OPEN, PP_OCR_DOWNLOADING, RECORDING_HOTKEY,
-    RELEASES_URL, REPO_URL, SLINT_CTX, UPDATE_BUSY,
+    controller_bus, request_save, request_save_replace, reset_save_baseline, send_ui_cmd,
+    ControllerMsg, SettingsWindow, UiCmd, DETECT_OCR_BUSY, HISTORY_OPEN, ISSUES_URL, IS_OPEN,
+    PP_OCR_DOWNLOADING, RECORDING_HOTKEY, RELEASES_URL, REPO_URL, SLINT_CTX, UPDATE_BUSY,
 };
 
 pub(super) fn ensure_settings_window(
@@ -60,6 +60,7 @@ pub(super) fn ensure_settings_window(
     let initial_saved_pos = initial_cfg.settings_window_pos;
     let initial_applied = apply_settings_window_position(&win, initial_saved_pos, false);
 
+    reset_save_baseline(&initial_cfg);
     let (state, reset_confirm) = SLINT_CTX.with(|slot| {
         let mut borrow = slot.borrow_mut();
         let ctx = borrow.as_mut().expect("SLINT_CTX initialized");
@@ -358,23 +359,31 @@ pub(super) fn ensure_settings_window(
         let win_weak = win.as_weak();
         let st = state.clone();
         win.on_history_retention_days_changed(move |val| {
+            let current = st.borrow().history_retention_days;
             let Ok(parsed) = val.trim().parse::<u32>() else {
+                if let Some(w) = win_weak.upgrade() {
+                    w.set_history_retention_days_text(current.to_string().into());
+                }
                 return;
             };
             let days = parsed.clamp(
                 crate::history::MIN_RETENTION_DAYS,
                 crate::history::MAX_RETENTION_DAYS,
             );
-            {
-                let mut cfg = st.borrow_mut();
-                cfg.history_retention_days = days;
-                let cloned = cfg.clone();
-                drop(cfg);
-                request_save(cloned);
-            }
-            if let Some(w) = win_weak.upgrade() {
+            if days != current {
+                {
+                    let mut cfg = st.borrow_mut();
+                    cfg.history_retention_days = days;
+                    let cloned = cfg.clone();
+                    drop(cfg);
+                    request_save(cloned);
+                }
+                if let Some(w) = win_weak.upgrade() {
+                    w.set_history_retention_days_text(days.to_string().into());
+                    sync_history_page_for_win(&w, true);
+                }
+            } else if let Some(w) = win_weak.upgrade() {
                 w.set_history_retention_days_text(days.to_string().into());
-                sync_history_page_for_win(&w, true);
             }
         });
     }
@@ -518,7 +527,7 @@ pub(super) fn ensure_settings_window(
                     Ok(DataDirSwitchOutcome::Migrated(loaded))
                     | Ok(DataDirSwitchOutcome::SwitchedExisting(loaded)) => {
                         *st.borrow_mut() = loaded.clone();
-                        request_save(loaded.clone());
+                        request_save_replace(loaded.clone());
                         if let Some(w) = win_weak.upgrade() {
                             apply_config_to_ui(&w, &loaded);
                             w.set_notice_text("配置与数据目录已更新".into());
@@ -581,7 +590,7 @@ pub(super) fn ensure_settings_window(
                     Ok(content) => {
                         let loaded = AppConfig::from_toml_str(&content);
                         *st.borrow_mut() = loaded.clone();
-                        request_save(loaded.clone());
+                        request_save_replace(loaded.clone());
                         if let Some(w) = win_weak.upgrade() {
                             apply_config_to_ui(&w, &loaded);
                             w.set_notice_text("配置已导入并生效".into());
@@ -893,7 +902,7 @@ pub(super) fn ensure_settings_window(
                 }
             }
             *st.borrow_mut() = defaults.clone();
-            request_save(defaults.clone());
+            request_save_replace(defaults.clone());
             // 记录点击恢复默认时的窗口位置：若用户未再手动拖动就关闭，不覆写已清空的默认居中设置。
             let pos_on_reset = win_weak
                 .upgrade()

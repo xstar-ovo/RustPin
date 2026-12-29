@@ -18,7 +18,7 @@ use tracing::{error, info, warn};
 #[cfg(target_os = "windows")]
 use windows::Win32::Foundation::HWND;
 
-use crate::config::AppConfig;
+use crate::config::{AppConfig, ConfigPatch};
 use crate::controller_bus::{self, ControllerMsg};
 use crate::theme::{self, ThemeMode};
 use crate::updater::{cached_available_update, DownloadProgress, UpdateCheckResult};
@@ -39,6 +39,8 @@ mod hollow_frame_host;
 mod hud_host;
 #[path = "image_editor_host.rs"]
 mod image_editor_host;
+#[path = "image_host.rs"]
+mod image_host;
 #[path = "ocr_host.rs"]
 mod ocr_host;
 #[path = "overlay_host.rs"]
@@ -70,10 +72,8 @@ use hud_host::{
     hide_hud_overlay_on_slint_thread, show_hud_overlay_on_slint_thread, HudOverlaySlot,
 };
 use image_editor_host::{open_image_editor_on_slint_thread, ImageEditorSlot};
-use ocr_host::{
-    bgra_to_slint_image, handle_ocr_done, open_ocr_on_slint_thread,
-    refresh_ocr_theme_on_slint_thread,
-};
+use image_host::bgra_to_slint_image;
+use ocr_host::{handle_ocr_done, open_ocr_on_slint_thread, refresh_ocr_theme_on_slint_thread};
 use overlay_host::{
     close_overlay_on_slint_thread, open_overlay_on_slint_thread,
     release_idle_overlay_buffers_on_slint_thread, wake_overlay_on_slint_thread, OverlaySlot,
@@ -110,13 +110,15 @@ static DETECT_OCR_BUSY: AtomicBool = AtomicBool::new(false);
 static PP_OCR_DOWNLOADING: AtomicBool = AtomicBool::new(false);
 static RECORDING_HOTKEY: AtomicBool = AtomicBool::new(false);
 
-/// 待回传主线程执行的配置保存请求。
-static PENDING_SAVES: OnceLock<Mutex<Vec<AppConfig>>> = OnceLock::new();
+/// 待回传主线程执行的增量配置保存请求。
+static PENDING_SAVES: OnceLock<Mutex<Vec<ConfigPatch>>> = OnceLock::new();
 /// 发送给常驻 Slint 线程的跨线程指令队列（配合 `invoke_from_event_loop` 即时唤醒，零轮询）。
 static PENDING_UI_CMDS: OnceLock<Mutex<Vec<UiCmd>>> = OnceLock::new();
 
 thread_local! {
     static SAVE_CALLBACK: RefCell<Option<SaveCallback>> = const { RefCell::new(None) };
+    /// 设置中心上一次提交/同步的配置快照，用于把整份配置转换为增量 patch。
+    static LAST_SAVED: RefCell<Option<AppConfig>> = const { RefCell::new(None) };
     /// 仅在常驻 Slint UI 线程内持有窗口弱引用与当前配置状态。
     static SLINT_CTX: RefCell<Option<SlintUiCtx>> = const { RefCell::new(None) };
 }
@@ -148,6 +150,8 @@ struct SlintUiCtx {
     history_filtered_ids: std::rc::Rc<RefCell<Vec<u64>>>,
     history_selected: std::rc::Rc<RefCell<Option<u64>>>,
     history_thumb_cache: std::rc::Rc<RefCell<HashMap<u64, slint::Image>>>,
+    history_items_model: std::rc::Rc<slint::VecModel<HistoryItem>>,
+    history_thumb_range: std::rc::Rc<RefCell<Option<(usize, usize)>>>,
     ocr_wins: HashMap<u64, OcrSlot>,
     ocr_loading_timer: slint::Timer,
     record_result_win: Option<slint::Weak<RecordResultWindow>>,
@@ -271,7 +275,7 @@ enum UiCmd {
     UninstallDone(Result<(), String>),
 }
 
-fn pending_saves() -> &'static Mutex<Vec<AppConfig>> {
+fn pending_saves() -> &'static Mutex<Vec<ConfigPatch>> {
     PENDING_SAVES.get_or_init(|| Mutex::new(Vec::new()))
 }
 
@@ -289,10 +293,30 @@ fn send_ui_cmd(cmd: UiCmd) {
     let _ = slint::invoke_from_event_loop(drain_ui_cmds);
 }
 
+pub(super) fn reset_save_baseline(cfg: &AppConfig) {
+    LAST_SAVED.with(|slot| *slot.borrow_mut() = Some(cfg.clone()));
+}
+
 /// 由 Slint 线程提交配置变更，主线程收到 `ControllerMsg::SettingsApply` 后安全调用 `apply_config`。
 fn request_save(cfg: AppConfig) {
+    let patch = LAST_SAVED.with(|slot| {
+        let mut base = slot.borrow_mut();
+        match base.replace(cfg.clone()) {
+            Some(previous) => ConfigPatch::diff(previous, cfg),
+            None => ConfigPatch::replace(cfg),
+        }
+    });
     if let Ok(mut queue) = pending_saves().lock() {
-        queue.push(cfg);
+        queue.push(patch);
+    }
+    controller_bus::send(ControllerMsg::SettingsApply);
+}
+
+/// 切换数据目录/导入/恢复默认等需要整体替换配置的场景。
+pub(super) fn request_save_replace(cfg: AppConfig) {
+    reset_save_baseline(&cfg);
+    if let Ok(mut queue) = pending_saves().lock() {
+        queue.push(ConfigPatch::replace(cfg));
     }
     controller_bus::send(ControllerMsg::SettingsApply);
 }
@@ -345,10 +369,10 @@ pub fn sync_update_metadata(config: &AppConfig) {
     send_ui_cmd(UiCmd::SyncConfig(Box::new(config.clone())));
 }
 
-/// 主线程处理 `WM_SETTINGS_APPLY`：取出队列中的配置并回调 `AppController::apply_config`。
-/// 返回是否至少应用了一条配置，供调用方在整批应用后统一落盘。
+/// 主线程处理 `WM_SETTINGS_APPLY`：取出队列中的增量配置，在写锁内合并落盘后
+/// 回调 `AppController::apply_config`。返回是否至少应用了一条配置。
 pub fn handle_apply_message() -> bool {
-    let batch: Vec<AppConfig> = match pending_saves().lock() {
+    let batch: Vec<ConfigPatch> = match pending_saves().lock() {
         Ok(mut q) => std::mem::take(&mut *q),
         Err(_) => return false,
     };
@@ -358,7 +382,18 @@ pub fn handle_apply_message() -> bool {
     let mut applied = false;
     SAVE_CALLBACK.with(|slot| {
         if let Some(cb) = slot.borrow().as_ref() {
-            for cfg in batch {
+            for patch in batch {
+                let cfg = match AppConfig::update(|disk| patch.apply_to(disk)) {
+                    Ok(cfg) => cfg,
+                    Err(err) => {
+                        warn!("failed to persist settings: {err}");
+                        send_ui_cmd(UiCmd::ShowNotice {
+                            text: format!("保存配置失败：{err}"),
+                            is_error: true,
+                        });
+                        continue;
+                    }
+                };
                 applied = true;
                 let (_active, warn_msg) = cb(cfg);
                 if let Some(msg) = warn_msg {
@@ -891,6 +926,8 @@ fn init_slint_ctx_on_current_thread() {
             history_filtered_ids: std::rc::Rc::new(RefCell::new(Vec::new())),
             history_selected: std::rc::Rc::new(RefCell::new(None)),
             history_thumb_cache: std::rc::Rc::new(RefCell::new(HashMap::new())),
+            history_items_model: std::rc::Rc::new(slint::VecModel::default()),
+            history_thumb_range: std::rc::Rc::new(RefCell::new(None)),
             ocr_wins: HashMap::new(),
             ocr_loading_timer: slint::Timer::default(),
             record_result_win: None,
@@ -1121,6 +1158,7 @@ fn drain_ui_cmds() {
                     };
                     let was_visible = ctx.settings_visible;
                     *ctx.state.borrow_mut() = (*cfg).clone();
+                    reset_save_baseline(&cfg);
                     w.set_active_tab(tab);
                     w.set_notice_text("".into());
                     w.set_reset_confirming(false);
@@ -1245,11 +1283,19 @@ fn dispatch_settings_cmd(cmd: UiCmd) {
             } => {
                 let mut cfg = st_timer.borrow_mut();
                 cfg.auto_check_update = auto_check;
-                cfg.ignored_update_version = ignored_version;
+                cfg.ignored_update_version = ignored_version.clone();
                 w.set_has_update_badge(auto_check && cached_available_update().is_some());
+                drop(cfg);
+                LAST_SAVED.with(|slot| {
+                    if let Some(base) = slot.borrow_mut().as_mut() {
+                        base.auto_check_update = auto_check;
+                        base.ignored_update_version = ignored_version;
+                    }
+                });
             }
             UiCmd::SyncConfig(cfg) => {
                 *st_timer.borrow_mut() = (*cfg).clone();
+                reset_save_baseline(&cfg);
                 apply_config_to_ui(&w, &cfg);
             }
             UiCmd::ShowNotice { text, is_error } => {
