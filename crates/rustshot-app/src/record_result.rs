@@ -21,20 +21,6 @@ pub struct RecordResult {
     pub thumbnail: Option<(u32, u32, Vec<u8>)>,
 }
 
-pub(crate) fn format_ms(ms: u64) -> String {
-    let total = ms / 1000;
-    format!("{:02}:{:02}", total / 60, total % 60)
-}
-
-pub(crate) fn format_bytes(bytes: u64) -> String {
-    const MB: f64 = 1024.0 * 1024.0;
-    if bytes as f64 >= MB {
-        format!("{:.1} MB", bytes as f64 / MB)
-    } else {
-        format!("{:.0} KB", bytes as f64 / 1024.0)
-    }
-}
-
 pub(crate) fn format_meta(result: &RecordResult) -> String {
     let name = result
         .path
@@ -43,8 +29,8 @@ pub(crate) fn format_meta(result: &RecordResult) -> String {
         .unwrap_or_else(|| result.path.display().to_string());
     let mut meta = format!(
         "{name} · {} · {} · {} 帧",
-        format_ms(result.duration_ms),
-        format_bytes(result.bytes),
+        crate::format::format_duration(result.duration_ms),
+        crate::format::format_size(result.bytes),
         result.frames
     );
     if result.dropped > 0 {

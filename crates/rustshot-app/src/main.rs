@@ -7,6 +7,7 @@ mod config;
 mod controller_bus;
 mod countdown;
 mod floating_ui;
+mod format;
 mod history;
 mod history_ui;
 mod icons;
