@@ -393,6 +393,7 @@ impl AppConfig {
                 endpoint: self.ai_ocr_endpoint.trim().to_string(),
                 api_key: self.ai_ocr_api_key.trim().to_string(),
                 model: self.ai_ocr_model.trim().to_string(),
+                proxy: rustshot_platform::system_proxy_url(),
                 ..AiVisionOcrConfig::default()
             },
         }

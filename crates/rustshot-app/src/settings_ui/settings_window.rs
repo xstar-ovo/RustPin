@@ -796,6 +796,7 @@ pub(super) fn ensure_settings_window(
                     endpoint: c.ai_ocr_endpoint.trim().to_string(),
                     api_key: c.ai_ocr_api_key.trim().to_string(),
                     model: c.ai_ocr_model.trim().to_string(),
+                    proxy: rustshot_platform::system_proxy_url(),
                     ..AiVisionOcrConfig::default()
                 }
             };
