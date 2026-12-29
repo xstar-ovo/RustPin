@@ -115,12 +115,12 @@ impl Default for AnnotationPrefs {
     }
 }
 
-/// 应用全局持久化配置（零外部序列化依赖，以标准 TOML 键值落盘至 `%APPDATA%\RustShot\config.toml`）。
+/// 应用全局持久化配置（零外部序列化依赖，以标准 TOML 键值落盘至 `<DataDir>/config.toml`）。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppConfig {
     pub auto_save: bool,
     pub save_dir: String,
-    /// 录屏成品输出目录；空串表示回退 `<DataDir>\pictures`。
+    /// 录屏成品输出目录；空串表示回退默认录屏目录（系统视频目录，不可用时回退系统图片目录）。
     pub record_save_dir: String,
     pub file_prefix: String,
     pub save_name_format: String,
@@ -234,6 +234,7 @@ impl ConfigPatch {
             *cfg = self.next;
             return;
         }
+        // 新增 AppConfig 字段时必须同步加入下面的 copy_changed! 列表，否则设置页修改会被静默忽略。
         macro_rules! copy_changed {
             ($($field:ident),* $(,)?) => {
                 $(
