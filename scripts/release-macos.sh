@@ -16,13 +16,13 @@ fi
 CHANNEL="${2:-$DEFAULT_CHANNEL}"
 
 export PATH="$HOME/.cargo/bin:$PATH"
-cargo build --release --locked --target aarch64-apple-darwin -p rustpin-app
+cargo build --release --locked --target aarch64-apple-darwin -p rustshot-app
 bash scripts/package-macos.sh "$CHANNEL"
 
 if [[ "$CHANNEL" == "dev" ]]; then
-    DMG_NAME="RustPin-dev-macos-arm64.dmg"
+    DMG_NAME="RustShot-dev-macos-arm64.dmg"
 else
-    DMG_NAME="RustPin-macos-arm64.dmg"
+    DMG_NAME="RustShot-macos-arm64.dmg"
 fi
 
 if ! gh release view "$TAG" >/dev/null 2>&1; then
@@ -33,8 +33,8 @@ fi
 gh release upload "$TAG" \
     "dist/$DMG_NAME" \
     "dist/$DMG_NAME.sha256" \
-    "dist/rustpin-macos-arm64" \
-    "dist/rustpin-macos-arm64.sha256" \
+    "dist/rustshot-macos-arm64" \
+    "dist/rustshot-macos-arm64.sha256" \
     --clobber
 
 echo "已上传 macOS arm64 产物到 Release $TAG"

@@ -24,11 +24,11 @@ Write-Host "==> 4/4 编译 Release 并按 [$Channel] 通道打包..." -Foregroun
 cargo build --release
 
 if ($Channel -eq "dev") {
-    $exeName = "rustpin-dev.exe"
-    $zipName = "RustPin-dev-windows-x64.zip"
+    $exeName = "rustshot-dev.exe"
+    $zipName = "RustShot-dev-windows-x64.zip"
 } else {
-    $exeName = "rustpin.exe"
-    $zipName = "RustPin-windows-x64.zip"
+    $exeName = "rustshot.exe"
+    $zipName = "RustShot-windows-x64.zip"
 }
 
 New-Item -ItemType Directory -Force -Path dist | Out-Null
@@ -36,7 +36,7 @@ $exePath = "dist/$exeName"
 $shaPath = "dist/$exeName.sha256"
 $zipPath = "dist/$zipName"
 
-Copy-Item target/release/rustpin.exe $exePath -Force
+Copy-Item target/release/rustshot.exe $exePath -Force
 $hash = (Get-FileHash -LiteralPath $exePath -Algorithm SHA256).Hash.ToLowerInvariant()
 "$hash  $exeName" | Set-Content -LiteralPath $shaPath -Encoding ascii
 Compress-Archive -Path $exePath -DestinationPath $zipPath -Force
