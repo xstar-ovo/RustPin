@@ -1,7 +1,7 @@
 //! 本地历史记录仓库（按保留天数过期，支持分类、时间筛选与分类内去重）。
 //!
 //! 索引以原子写入的 v2 TSV（字段统一转义）维护在 `<DataDir>/history/index.tsv`：
-//! - 首行魔数标识 v2 格式；旧版无头索引读取后自动迁移；
+//! - 首行魔数标识 v2 格式；旧版无头索引在无坏行时读取后自动迁移；
 //! - 图片（截图 / 贴图 / 剪贴板图片）以 PNG 落盘并预生成轻量缩略图；
 //! - 录屏记录仅引用外部成品路径（`.mp4` / `.gif`）并在仓库内保存首帧缩略图，
 //!   删除或清空历史时**绝不删除**外部录屏成品文件；
@@ -230,6 +230,7 @@ impl HistoryStore {
         self.retention_days
     }
 
+    /// 更新保留天数（限幅 1-999 天）；数值变化时立即重载索引并清理过期记录。
     pub fn set_retention_days(&mut self, days: u32) {
         let days = days.clamp(MIN_RETENTION_DAYS, MAX_RETENTION_DAYS);
         if days == self.retention_days {
@@ -237,7 +238,7 @@ impl HistoryStore {
         }
         self.retention_days = days;
         let _guard = lock_history();
-        self.reload_locked();
+        let _ = self.reload_locked();
     }
 
     fn index_path(&self) -> PathBuf {
@@ -256,16 +257,16 @@ impl HistoryStore {
 
     pub fn reload(&mut self) {
         let _guard = lock_history();
-        self.reload_locked();
+        let _ = self.reload_locked();
     }
 
-    fn reload_locked(&mut self) {
-        self.entries.clear();
+    fn reload_locked(&mut self) -> std::io::Result<()> {
         let content = match fs::read_to_string(self.index_path()) {
             Ok(content) => content,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(_) => return,
+            Err(err) => return Err(err),
         };
+        self.entries.clear();
         let mut is_v2 = false;
         let data = if let Some(rest) = content.strip_prefix(INDEX_V2_HEADER) {
             is_v2 = true;
@@ -376,13 +377,14 @@ impl HistoryStore {
             self.entries.push(entry);
         }
         let needs_v2_migration = !is_v2 && !data.trim().is_empty() && !had_bad_line;
-        if any_remapped || needs_v2_migration {
+        if !had_bad_line && (any_remapped || needs_v2_migration) {
             let _ = self.save_index();
         }
         self.cleanup_expired_locked();
         if !had_bad_line {
             self.cleanup_orphans();
         }
+        Ok(())
     }
 
     /// 清理所有分类中超过保留期的条目（保留期以秒为粒度），调用方需持有 `HISTORY_LOCK`。
@@ -471,7 +473,7 @@ impl HistoryStore {
         kind: &str,
     ) -> std::io::Result<HistoryEntry> {
         let _guard = lock_history();
-        self.reload_locked();
+        self.reload_locked()?;
         self.record_frame_internal(frame, category, kind, hash_frame(frame))
     }
 
@@ -481,7 +483,7 @@ impl HistoryStore {
         frame: &CapturedFrame,
     ) -> std::io::Result<Option<HistoryEntry>> {
         let _guard = lock_history();
-        self.reload_locked();
+        self.reload_locked()?;
         let entry = self.record_frame_internal(
             frame,
             HistoryCategory::Clipboard,
@@ -592,7 +594,7 @@ impl HistoryStore {
             return Ok(None);
         }
         let _guard = lock_history();
-        self.reload_locked();
+        self.reload_locked()?;
         let hash = fnv1a_bytes(text.as_bytes());
         if let Some(pos) = self.entries.iter().position(|e| {
             e.category == HistoryCategory::Clipboard
@@ -645,7 +647,7 @@ impl HistoryStore {
         thumbnail: Option<&(u32, u32, Vec<u8>)>,
     ) -> std::io::Result<HistoryEntry> {
         let _guard = lock_history();
-        self.reload_locked();
+        self.reload_locked()?;
         fs::create_dir_all(&self.root)?;
         let (id, ts) = self.next_id();
         let (w, h, thumb_path) = if let Some((tw, th, bgra)) = thumbnail {
@@ -699,7 +701,9 @@ impl HistoryStore {
     /// 删除单条记录（仅清理仓库内部受管文件，绝不删除外部录屏视频）。
     pub fn delete(&mut self, id: u64) {
         let _guard = lock_history();
-        self.reload_locked();
+        if self.reload_locked().is_err() {
+            return;
+        }
         if let Some(pos) = self.entries.iter().position(|e| e.id == id) {
             let removed = self.entries.remove(pos);
             self.remove_entry_files(&removed);
@@ -712,7 +716,9 @@ impl HistoryStore {
     /// 仅清理仓库内部缓存文件，绝不删除外部录屏视频或系统当前剪贴板。
     pub fn clear_category(&mut self, category: HistoryCategory) -> usize {
         let _guard = lock_history();
-        self.reload_locked();
+        if self.reload_locked().is_err() {
+            return 0;
+        }
         let mut kept = Vec::with_capacity(self.entries.len());
         let mut removed = Vec::new();
         for entry in std::mem::take(&mut self.entries) {
@@ -927,6 +933,8 @@ fn make_text_preview(text: &str, max_chars: usize) -> String {
     preview
 }
 
+const FNV1A_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+
 fn fnv1a_update(mut h: u64, data: &[u8]) -> u64 {
     for &b in data {
         h ^= u64::from(b);
@@ -936,7 +944,7 @@ fn fnv1a_update(mut h: u64, data: &[u8]) -> u64 {
 }
 
 fn fnv1a_bytes(data: &[u8]) -> u64 {
-    let h = fnv1a_update(0xcbf2_9ce4_8422_2325, data);
+    let h = fnv1a_update(FNV1A_OFFSET_BASIS, data);
     // 保证非零，方便区分“未计算哈希”的旧条目。
     if h == 0 {
         1
@@ -946,7 +954,7 @@ fn fnv1a_bytes(data: &[u8]) -> u64 {
 }
 
 fn hash_frame(frame: &CapturedFrame) -> u64 {
-    let mut h = fnv1a_update(0xcbf2_9ce4_8422_2325, &frame.width().to_le_bytes());
+    let mut h = fnv1a_update(FNV1A_OFFSET_BASIS, &frame.width().to_le_bytes());
     h = fnv1a_update(h, &frame.height().to_le_bytes());
     h = fnv1a_update(h, &frame.bgra);
     if h == 0 {
@@ -1311,6 +1319,40 @@ mod tests {
         assert!(raw.starts_with(INDEX_V2_HEADER));
         let reopened = HistoryStore::open_with_retention(root.clone(), DEFAULT_RETENTION_DAYS);
         assert_eq!(reopened.entries()[0].path, file);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn bad_line_preserves_index_and_skips_orphan_cleanup() {
+        let (base, root) = temp_history("bad_line");
+        let missing = root.join("shot_999.png");
+        let line = format!(
+            "{INDEX_V2_HEADER}\nbad line\n1\t{}\t10\t10\tscreenshot\timage\t截图\t{}\t\t0\t\n",
+            now_secs(),
+            missing.display()
+        );
+        fs::write(root.join("index.tsv"), &line).unwrap();
+        let orphan = root.join("shot_12345.png");
+        fs::write(&orphan, b"x").unwrap();
+
+        let store = HistoryStore::open_with_retention(root.clone(), DEFAULT_RETENTION_DAYS);
+        assert!(store.entries().is_empty());
+        assert_eq!(fs::read_to_string(root.join("index.tsv")).unwrap(), line);
+        assert!(orphan.is_file());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn reload_keeps_entries_when_index_unreadable() {
+        let (base, root) = temp_history("unreadable");
+        let mut store = HistoryStore::open_with_retention(root.clone(), DEFAULT_RETENTION_DAYS);
+        store.record_clipboard_text("keep me").unwrap().unwrap();
+        let index = root.join("index.tsv");
+        fs::remove_file(&index).unwrap();
+        fs::create_dir(&index).unwrap();
+
+        store.reload();
+        assert_eq!(store.entries().len(), 1);
         let _ = fs::remove_dir_all(&base);
     }
 }
