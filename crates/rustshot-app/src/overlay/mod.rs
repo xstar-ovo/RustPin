@@ -24,7 +24,6 @@ use crate::session::{
     ShapeHit, TextHit, TopBadgeButton,
 };
 use crate::size_editor::SizeEditorHit;
-use crate::text_engine::draw_runs_bgra;
 
 static NEXT_OVERLAY_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -227,7 +226,6 @@ impl MonitorFrame {
         let buf = &mut dst_bgra[..expected];
         let output =
             render_monitor_incremental(session, monitor, &self.cache, buf, &mut self.render_state);
-        draw_runs_bgra(buf, self.width, self.height, self.scale, &output.texts);
         let full_redraw = !self.presented_once || output.full_redraw;
         self.last_rendered_epoch = epoch;
         self.presented_once = true;
@@ -257,13 +255,6 @@ impl MonitorFrame {
             &self.cache,
             &mut self.bgra,
             &mut self.render_state,
-        );
-        draw_runs_bgra(
-            &mut self.bgra,
-            self.width,
-            self.height,
-            self.scale,
-            &output.texts,
         );
         self.last_rendered_epoch = epoch;
 

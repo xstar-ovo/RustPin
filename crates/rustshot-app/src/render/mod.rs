@@ -1,7 +1,7 @@
 //! 截图蒙层合成与增量脏区渲染调度模块。
 //!
 //! 职责划分：
-//! - `mod.rs`：维护显示器原图/压暗底图缓存（[`MonitorCache`]）与跨帧 8 图层增量脏区引擎
+//! - `mod.rs`：维护显示器原图/压暗底图缓存（[`MonitorCache`]）与跨帧 11 图层增量脏区引擎
 //!   （[`render_monitor_incremental`]），通过不动点脏区传播与局部矩形合并，将 4K 拖拽单帧耗时降至亚毫秒级；
 //! - [`surface`]：32 位 BGRA 软件像素画布与抗锯齿 SDF 基础绘图原语；
 //! - [`toolbar`]：主工具栏、下拉切换菜单与二维码弹出卡片；
@@ -78,18 +78,17 @@ pub(crate) fn render_record_annot_transparent(
         return;
     }
 
-    let mut texts = Vec::with_capacity(32);
-    {
-        let mut surface = Surface::new(w, h, slice);
-        draw_active_shape_handles(&mut surface, session, mb, scale, &mut texts);
-        draw_toolbar(&mut surface, session, mb, scale, &mut texts);
-        draw_style_bar(&mut surface, session, mb, scale, &mut texts);
-        if let Some(picker) = &session.color_picker {
-            draw_color_picker(&mut surface, picker, mb, &mut texts);
-        }
-    }
-    if !texts.is_empty() {
-        crate::text_engine::draw_runs_bgra(slice, w, h, scale, &texts);
+    let mut texts = Vec::with_capacity(16);
+    let mut surface = Surface::new(w, h, slice);
+    draw_active_shape_handles(&mut surface, session, mb, scale, &mut texts);
+    flush_texts(&mut surface, w, h, scale, &mut texts);
+    draw_toolbar(&mut surface, session, mb, scale, &mut texts);
+    flush_texts(&mut surface, w, h, scale, &mut texts);
+    draw_style_bar(&mut surface, session, mb, scale, &mut texts);
+    flush_texts(&mut surface, w, h, scale, &mut texts);
+    if let Some(picker) = &session.color_picker {
+        draw_color_picker(&mut surface, picker, mb, &mut texts);
+        flush_texts(&mut surface, w, h, scale, &mut texts);
     }
 }
 
@@ -154,9 +153,8 @@ impl MonitorCache {
     }
 }
 
-/// 增量渲染输出：本帧需要绘制的 GDI 文本列表，以及本帧实际发生像素变化的显示器局部脏区列表。
+/// 增量渲染输出：本帧实际发生像素变化的显示器局部脏区列表。
 pub struct RenderOutput {
-    pub texts: Vec<TextRun>,
     pub dirty_rects: Vec<PhysicalRect>,
     pub full_redraw: bool,
 }
@@ -351,7 +349,7 @@ pub fn render_monitor(
     monitor: &MonitorInfo,
     cache: &MonitorCache,
     dst_bgra: &mut [u8],
-) -> Vec<TextRun> {
+) {
     let mb = monitor.bounds;
     let w = mb.width as usize;
     let h = mb.height as usize;
@@ -405,15 +403,20 @@ pub fn render_monitor(
             &session.region_label(rect),
             &mut texts,
         );
+        flush_texts(&mut surface, w, h, scale, &mut texts);
     }
     if session.selection.is_some() {
         draw_active_shape_handles(&mut surface, session, mb, scale, &mut texts);
+        flush_texts(&mut surface, w, h, scale, &mut texts);
         draw_toolbar(&mut surface, session, mb, scale, &mut texts);
+        flush_texts(&mut surface, w, h, scale, &mut texts);
         draw_style_bar(&mut surface, session, mb, scale, &mut texts);
+        flush_texts(&mut surface, w, h, scale, &mut texts);
     }
 
     if session.show_ruler {
         draw_pixel_ruler(&mut surface, session, mb, scale, &mut texts);
+        flush_texts(&mut surface, w, h, scale, &mut texts);
     }
 
     let magnifier_rect = if session.show_magnifier() && mb.contains(session.cursor) {
@@ -424,28 +427,31 @@ pub fn render_monitor(
 
     if session.show_shortcut_guide() && mb.contains(session.cursor) {
         draw_shortcut_guide(&mut surface, session, mb, scale, magnifier_rect, &mut texts);
+        flush_texts(&mut surface, w, h, scale, &mut texts);
     }
 
     if let Some(panel_rect) = magnifier_rect {
         draw_magnifier(&mut surface, session, mb, panel_rect, scale, &mut texts);
+        flush_texts(&mut surface, w, h, scale, &mut texts);
     }
 
     if let Some(picker) = &session.color_picker {
         draw_color_picker(&mut surface, picker, mb, &mut texts);
+        flush_texts(&mut surface, w, h, scale, &mut texts);
     }
 
     if let Some(editor) = &session.size_editor {
         draw_size_editor(&mut surface, editor, mb, &mut texts);
+        flush_texts(&mut surface, w, h, scale, &mut texts);
     }
     if session.ocr_overlay.is_active() {
         draw_ocr_overlay(&mut surface, &session.ocr_overlay, mb, scale, &mut texts);
+        flush_texts(&mut surface, w, h, scale, &mut texts);
     }
-
-    texts
 }
 
 /// 增量脏区渲染入口：首帧执行全屏绘制并建立图层状态，后续帧仅更新高光差集与发生变更/被波及的叠加层，
-/// 返回本帧需要绘制的 GDI 文本及局部 `BitBlt` 脏区列表，像素输出与全量渲染完全一致。
+/// 返回局部 `BitBlt` 脏区列表，像素输出与全量渲染完全一致。
 pub fn render_monitor_incremental(
     session: &CaptureSession,
     monitor: &MonitorInfo,
@@ -929,13 +935,12 @@ pub fn render_monitor_incremental(
 
     // 首帧未初始化时执行一次全屏渲染并保存状态。
     if !state.initialized {
-        let texts = render_monitor(session, monitor, cache, dst_bgra);
+        render_monitor(session, monitor, cache, dst_bgra);
         state.initialized = true;
         state.prev_highlight = curr_highlight;
         state.prev_keys = curr_keys;
         state.prev_rects = curr_rects;
         return RenderOutput {
-            texts,
             dirty_rects: vec![mon_local],
             full_redraw: true,
         };
@@ -1002,7 +1007,6 @@ pub fn render_monitor_incremental(
 
     if dirty.is_empty() {
         return RenderOutput {
-            texts: Vec::new(),
             dirty_rects: Vec::new(),
             full_redraw: false,
         };
@@ -1023,7 +1027,7 @@ pub fn render_monitor_incremental(
         }
     }
 
-    // Step D: 按严格画家顺序 0..LAYER_COUNT 仅重绘标记为 redraw 的图层。
+    // Step D: 按严格画家顺序 0..LAYER_COUNT 仅重绘标记为 redraw 的图层，每层背景与文字一并落盘。
     let mut texts = Vec::with_capacity(8);
 
     if redraw[LAYER_CANVAS] {
@@ -1078,42 +1082,52 @@ pub fn render_monitor_incremental(
                 &session.region_label(rect),
                 &mut texts,
             );
+            flush_texts(&mut surface, w, h, scale, &mut texts);
         }
     }
     if redraw[LAYER_SHAPE_HANDLES] && session.selection.is_some() {
         draw_active_shape_handles(&mut surface, session, mb, scale, &mut texts);
+        flush_texts(&mut surface, w, h, scale, &mut texts);
     }
     if redraw[LAYER_TOOLBAR] && session.selection.is_some() {
         draw_toolbar(&mut surface, session, mb, scale, &mut texts);
+        flush_texts(&mut surface, w, h, scale, &mut texts);
     }
     if redraw[LAYER_STYLE_BAR] && session.selection.is_some() {
         draw_style_bar(&mut surface, session, mb, scale, &mut texts);
+        flush_texts(&mut surface, w, h, scale, &mut texts);
     }
     if redraw[LAYER_RULER] && session.show_ruler {
         draw_pixel_ruler(&mut surface, session, mb, scale, &mut texts);
+        flush_texts(&mut surface, w, h, scale, &mut texts);
     }
     if redraw[LAYER_GUIDE] {
         if let Some(gl) = &guide_layout {
             draw_shortcut_guide_with_layout(&mut surface, gl, scale, &mut texts);
+            flush_texts(&mut surface, w, h, scale, &mut texts);
         }
     }
     if redraw[LAYER_MAGNIFIER] {
         if let Some(panel_rect) = magnifier_rect {
             draw_magnifier(&mut surface, session, mb, panel_rect, scale, &mut texts);
+            flush_texts(&mut surface, w, h, scale, &mut texts);
         }
     }
     if redraw[LAYER_COLOR_PICKER] {
         if let Some(picker) = &session.color_picker {
             draw_color_picker(&mut surface, picker, mb, &mut texts);
+            flush_texts(&mut surface, w, h, scale, &mut texts);
         }
     }
     if redraw[LAYER_SIZE_EDITOR] {
         if let Some(editor) = &session.size_editor {
             draw_size_editor(&mut surface, editor, mb, &mut texts);
+            flush_texts(&mut surface, w, h, scale, &mut texts);
         }
     }
     if redraw[LAYER_OCR_OVERLAY] && session.ocr_overlay.is_active() {
         draw_ocr_overlay(&mut surface, &session.ocr_overlay, mb, scale, &mut texts);
+        flush_texts(&mut surface, w, h, scale, &mut texts);
     }
 
     state.prev_highlight = curr_highlight;
@@ -1124,9 +1138,22 @@ pub fn render_monitor_incremental(
     let full_redraw = dirty_rects.len() == 1 && dirty_rects[0] == mon_local;
 
     RenderOutput {
-        texts,
         dirty_rects,
         full_redraw,
+    }
+}
+
+/// 立即把当前图层的文字绘制到画布，保证其被后续更高图层背景正确遮挡。
+fn flush_texts(
+    surface: &mut Surface<'_>,
+    w: usize,
+    h: usize,
+    scale: f32,
+    texts: &mut Vec<TextRun>,
+) {
+    if !texts.is_empty() {
+        crate::text_engine::draw_runs_bgra(surface.bgra, w, h, scale, texts);
+        texts.clear();
     }
 }
 
