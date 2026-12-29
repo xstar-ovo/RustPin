@@ -51,7 +51,7 @@ RustShot 是一款面向 Windows 10/11 与 macOS 14+（Apple Silicon）的桌面
 3. 首次启动若提示缺少屏幕录制权限，点击右下角通知前往 **系统设置 → 隐私与安全性 → 屏幕录制** 开启授权，然后重新打开 RustShot。
 4. 启动后程序驻留在菜单栏（不显示 Dock 图标）：左键图标开始截图，右键打开与 Windows 一致的托盘菜单。
 
-> macOS 版当前处于持续补齐阶段：截图/贴图/OCR（Vision）/剪贴板历史/全局热键与托盘/MP4 录屏（含系统声与麦克风）已迁移到原生实现（ScreenCaptureKit、AVFoundation），蒙层跨全屏与 Space 置顶、多屏混合缩放坐标、二次启动唤起、⌘/⌥/⇧ 快捷键显示与权限状态面板已补齐；全部功能仍待真实 GUI 验收，详见 [docs/macos-arm64-plan.md](docs/macos-arm64-plan.md)。
+> macOS 版当前处于持续补齐阶段：截图/贴图/OCR（Vision）/剪贴板历史/全局热键与托盘/MP4 录屏（含系统声与麦克风）已迁移到原生实现（ScreenCaptureKit、AVFoundation），蒙层跨全屏与 Space 置顶、多屏混合缩放坐标、二次启动唤起、⌘/⌥/⇧ 快捷键显示与权限状态面板已补齐；全部功能仍待真实 GUI 验收。
 
 ## 快速上手
 
