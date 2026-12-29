@@ -325,7 +325,7 @@ impl AppController {
             history_ui::refresh_if_open();
         }
         if auto_save && self.config.auto_save {
-            let dir = AppConfig::pictures_dir();
+            let dir = self.config.screenshot_output_dir();
             if std::fs::create_dir_all(&dir).is_ok() {
                 let path = dir.join(self.config.format_auto_save_filename());
                 if let Ok(bytes) = frame.encode_png() {
@@ -1631,7 +1631,7 @@ fn dispatch_app_event(event: AppEvent) {
             }
         }
         AppEvent::OpenSaveDir => {
-            let dir = with_controller(|c| record_ui::record_output_dir(&c.config))
+            let dir = with_controller(|c| c.config.screenshot_output_dir())
                 .unwrap_or_else(AppConfig::pictures_dir);
             open_save_directory(&dir);
         }
