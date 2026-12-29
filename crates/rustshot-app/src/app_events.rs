@@ -1,7 +1,7 @@
 //! 平台无关的应用主控事件模型与 ID 映射层。
 //!
-//! 将 Windows `WM_HOTKEY` / `WM_COMMAND` 与未来 macOS `GlobalHotKeyEvent` / `MenuEvent`
-//! 统一收敛为 [`AppEvent`]，以便阶段 3 切换至 Slint/`winit` 统一事件循环时直接复用主控分发逻辑。
+//! 将 Windows `WM_HOTKEY` / `WM_COMMAND` 与 macOS `GlobalHotKeyEvent` / `MenuEvent`
+//! 统一收敛为 [`AppEvent`]，由 Slint/`winit` 主事件循环复用同一套主控分发逻辑。
 
 use rustshot_platform::{
     CAPTURE_DELAY_SECONDS, CMD_CAPTURE, CMD_DELAYED_CAPTURE_BASE, CMD_DEMO_CANVAS,

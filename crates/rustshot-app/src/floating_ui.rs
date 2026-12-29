@@ -342,7 +342,7 @@ impl Drop for GlobalEscGuard {
     }
 }
 
-/// 非 Windows 平台的全局 Esc 守卫占位实现（待接入 macOS 全局热键/事件监听）。
+/// 非 Windows 平台的全局 Esc 轮询守卫（macOS 通过 CGEventSourceKeyState 轮询物理 Esc 键）。
 #[cfg(not(target_os = "windows"))]
 pub(crate) struct GlobalEscGuard {
     was_down: bool,
