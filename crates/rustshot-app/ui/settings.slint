@@ -197,6 +197,7 @@ export component SettingsWindow inherits Window {
     callback history-refresh-clicked();
     callback history-confirm-clear-category();
     callback history-retention-days-changed(string);
+    callback history-thumbnails-needed(int, int);
 
     // ===================================================================
     // 左侧边栏（固定 196px，扁平无突出 Logo + 居中菜单 Tag + 底部居中版本 Tag）
@@ -534,6 +535,7 @@ export component SettingsWindow inherits Window {
                 refresh-clicked => { root.history-refresh-clicked(); }
                 confirm-clear-category => { root.history-confirm-clear-category(); }
                 retention-days-changed(s) => { root.history-retention-days-changed(s); }
+                thumbnails-needed(first, last) => { root.history-thumbnails-needed(first, last); }
             }
 
             if active-tab == 5: AboutPage {

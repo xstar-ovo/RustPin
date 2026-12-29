@@ -6,45 +6,12 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 use tracing::error;
 
 use crate::controller_bus::{self, ControllerMsg};
 
 use super::{HistoryItem, SettingsWindow, HISTORY_OPEN, SLINT_CTX};
-
-fn frame_to_slint_thumb(
-    frame: &rustshot_core::CapturedFrame,
-    max_w: usize,
-    max_h: usize,
-) -> slint::Image {
-    let sw = frame.width() as usize;
-    let sh = frame.height() as usize;
-    let ratio = (max_w as f32 / sw.max(1) as f32)
-        .min(max_h as f32 / sh.max(1) as f32)
-        .min(1.0);
-    let tw = ((sw as f32 * ratio).round() as usize).max(1);
-    let th = ((sh as f32 * ratio).round() as usize).max(1);
-    let mut rgba = vec![0u8; tw * th * 4];
-    for y in 0..th {
-        let sy = (y * sh / th).min(sh.saturating_sub(1));
-        let src_row = sy * sw * 4;
-        let dst_row = y * tw * 4;
-        for x in 0..tw {
-            let sx = (x * sw / tw).min(sw.saturating_sub(1));
-            let s_off = src_row + sx * 4;
-            let d_off = dst_row + x * 4;
-            rgba[d_off] = frame.bgra[s_off + 2];
-            rgba[d_off + 1] = frame.bgra[s_off + 1];
-            rgba[d_off + 2] = frame.bgra[s_off];
-            rgba[d_off + 3] = frame.bgra[s_off + 3];
-        }
-    }
-    let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(
-        &rgba, tw as u32, th as u32,
-    );
-    slint::Image::from_rgba8(buf)
-}
 
 #[derive(Clone)]
 struct HistoryCtxHandles {
@@ -56,7 +23,12 @@ struct HistoryCtxHandles {
     filtered_ids: std::rc::Rc<RefCell<Vec<u64>>>,
     selected: std::rc::Rc<RefCell<Option<u64>>>,
     thumb_cache: std::rc::Rc<RefCell<HashMap<u64, slint::Image>>>,
+    items_model: std::rc::Rc<slint::VecModel<HistoryItem>>,
+    thumb_range: std::rc::Rc<RefCell<Option<(usize, usize)>>>,
 }
+
+const THUMB_CACHE_BUDGET_BYTES: usize = 32 * 1024 * 1024;
+const INITIAL_THUMB_BATCH: usize = 24;
 
 fn history_ctx_handles() -> Option<HistoryCtxHandles> {
     SLINT_CTX.with(|slot| {
@@ -71,6 +43,8 @@ fn history_ctx_handles() -> Option<HistoryCtxHandles> {
             filtered_ids: ctx.history_filtered_ids.clone(),
             selected: ctx.history_selected.clone(),
             thumb_cache: ctx.history_thumb_cache.clone(),
+            items_model: ctx.history_items_model.clone(),
+            thumb_range: ctx.history_thumb_range.clone(),
         })
     })
 }
@@ -118,28 +92,115 @@ fn history_entry_matches_query(
             .is_some_and(|n| n.to_string_lossy().to_lowercase().contains(query_lower))
 }
 
-fn load_history_thumb(
-    entry: &crate::history::HistoryEntry,
-    cache: &mut HashMap<u64, slint::Image>,
-) -> (slint::Image, bool) {
-    if entry.payload == crate::history::HistoryPayloadKind::Text {
-        return (slint::Image::default(), false);
+fn history_entry_has_thumb_source(entry: &crate::history::HistoryEntry) -> bool {
+    match entry.payload {
+        crate::history::HistoryPayloadKind::Text => false,
+        crate::history::HistoryPayloadKind::Video => entry.thumb_path.is_some(),
+        crate::history::HistoryPayloadKind::Image => {
+            entry.thumb_path.is_some() || entry.path.is_file()
+        }
     }
-    if let Some(img) = cache.get(&entry.id) {
-        return (img.clone(), true);
-    }
+}
+
+fn load_history_thumb(entry: &crate::history::HistoryEntry) -> Option<slint::Image> {
     let source = entry.thumb_path.as_deref().or_else(|| {
         (entry.payload == crate::history::HistoryPayloadKind::Image).then_some(entry.path.as_path())
-    });
-    let Some(path) = source else {
-        return (slint::Image::default(), false);
-    };
-    let Some(frame) = crate::history::HistoryStore::load_frame(path) else {
-        return (slint::Image::default(), false);
-    };
-    let img = frame_to_slint_thumb(&frame, 320, 200);
-    cache.insert(entry.id, img.clone());
-    (img, true)
+    })?;
+    let frame = crate::history::HistoryStore::load_frame(source)?;
+    Some(super::image_host::bgra_frame_to_slint_thumb(
+        &frame, 320, 200,
+    ))
+}
+
+fn slint_image_bytes(img: &slint::Image) -> usize {
+    let size = img.size();
+    size.width as usize * size.height as usize * 4
+}
+
+fn insert_thumb_cache(cache: &mut HashMap<u64, slint::Image>, id: u64, img: slint::Image) {
+    let mut used: usize = cache.values().map(slint_image_bytes).sum();
+    let incoming = slint_image_bytes(&img);
+    while !cache.is_empty() && used + incoming > THUMB_CACHE_BUDGET_BYTES {
+        let victim = cache
+            .keys()
+            .copied()
+            .find(|k| *k != id)
+            .or_else(|| cache.keys().next().copied());
+        let Some(victim) = victim else {
+            break;
+        };
+        if let Some(old) = cache.remove(&victim) {
+            used = used.saturating_sub(slint_image_bytes(&old));
+        }
+    }
+    cache.insert(id, img);
+}
+
+fn ensure_history_thumbs(h: &HistoryCtxHandles, start: usize, end: usize) {
+    let len = h.items_model.row_count();
+    if len == 0 {
+        *h.thumb_range.borrow_mut() = None;
+        return;
+    }
+    let start = start.min(len - 1);
+    let end = end.min(len - 1);
+    if start > end {
+        return;
+    }
+    if let Some((prev_start, prev_end)) = h.thumb_range.borrow_mut().take() {
+        for idx in prev_start..=prev_end.min(len - 1) {
+            if idx < start || idx > end {
+                if let Some(mut item) = h.items_model.row_data(idx) {
+                    if item.thumb.size().width > 0 || item.thumb.size().height > 0 {
+                        item.thumb = slint::Image::default();
+                        h.items_model.set_row_data(idx, item);
+                    }
+                }
+            }
+        }
+    }
+    for idx in start..=end {
+        let Some(id) = h.filtered_ids.borrow().get(idx).copied() else {
+            continue;
+        };
+        let Some(mut item) = h.items_model.row_data(idx) else {
+            continue;
+        };
+        if let Some(img) = h.thumb_cache.borrow().get(&id).cloned() {
+            if item.thumb.size() != img.size() || !item.has_thumb {
+                item.thumb = img;
+                item.has_thumb = true;
+                h.items_model.set_row_data(idx, item);
+            }
+            continue;
+        }
+        if !item.has_thumb {
+            continue;
+        }
+        let entry = h
+            .store
+            .borrow()
+            .entries()
+            .iter()
+            .find(|e| e.id == id)
+            .cloned();
+        let Some(entry) = entry else {
+            continue;
+        };
+        match load_history_thumb(&entry) {
+            Some(img) => {
+                item.thumb = img.clone();
+                item.has_thumb = true;
+                h.items_model.set_row_data(idx, item);
+                insert_thumb_cache(&mut h.thumb_cache.borrow_mut(), id, img);
+            }
+            None => {
+                item.has_thumb = false;
+                h.items_model.set_row_data(idx, item);
+            }
+        }
+    }
+    *h.thumb_range.borrow_mut() = Some((start, end));
 }
 
 fn sync_history_page(win: &SettingsWindow, h: &HistoryCtxHandles, reload_from_disk: bool) {
@@ -149,7 +210,8 @@ fn sync_history_page(win: &SettingsWindow, h: &HistoryCtxHandles, reload_from_di
         let retention_days = h.state.borrow().history_retention_days;
         let expected_root = crate::config::AppConfig::app_data_dir().join("history");
         if store.root() != expected_root {
-            *store = crate::history::HistoryStore::open_with_retention(expected_root, retention_days);
+            *store =
+                crate::history::HistoryStore::open_with_retention(expected_root, retention_days);
             cache.clear();
         } else {
             store.set_retention_days(retention_days);
@@ -184,17 +246,15 @@ fn sync_history_page(win: &SettingsWindow, h: &HistoryCtxHandles, reload_from_di
             continue;
         }
         filtered_ids.push(entry.id);
-        let (thumb, has_thumb) = load_history_thumb(entry, &mut cache);
         model.push(HistoryItem {
             id: entry.id.to_string().into(),
-            category: entry.category as i32,
             payload: history_payload_code(entry.payload),
             kind: entry.display_tag().into(),
             time_text: time_text.into(),
             meta_text: history_entry_meta_text(entry).into(),
             preview_text: entry.preview.clone().into(),
-            thumb,
-            has_thumb,
+            thumb: cache.get(&entry.id).cloned().unwrap_or_default(),
+            has_thumb: history_entry_has_thumb_source(entry),
         });
     }
 
@@ -211,7 +271,16 @@ fn sync_history_page(win: &SettingsWindow, h: &HistoryCtxHandles, reload_from_di
     } else {
         format!("{shown} / {tab_total} 条")
     };
-    win.set_history_items(slint::ModelRc::new(slint::VecModel::from(model)));
+    let retention_days_text = store.retention_days().to_string();
+    drop(cache);
+    drop(store);
+    let model_len = model.len();
+    h.items_model.set_vec(model);
+    win.set_history_items(slint::ModelRc::new(h.items_model.clone()));
+    *h.thumb_range.borrow_mut() = None;
+    if model_len > 0 {
+        ensure_history_thumbs(h, 0, (INITIAL_THUMB_BATCH - 1).min(model_len - 1));
+    }
     win.set_history_category_index(category as i32);
     win.set_history_time_range_index(time_range as i32);
     win.set_history_search_text(search_raw.into());
@@ -219,7 +288,7 @@ fn sync_history_page(win: &SettingsWindow, h: &HistoryCtxHandles, reload_from_di
     win.set_history_total_count(total as i32);
     win.set_history_clear_count(tab_total as i32);
     win.set_history_count_text(count_text.into());
-    win.set_history_retention_days_text(store.retention_days().to_string().into());
+    win.set_history_retention_days_text(retention_days_text.into());
 }
 
 pub(super) fn sync_history_page_for_win(win: &SettingsWindow, reload_from_disk: bool) {
@@ -253,7 +322,7 @@ fn perform_history_pin(win: &SettingsWindow, entry: &crate::history::HistoryEntr
         crate::history::HistoryPayloadKind::Text => {
             if let Some(text) = crate::history::HistoryStore::load_text(&entry.path) {
                 controller_bus::send(ControllerMsg::HistoryPinText(text));
-                win.set_notice_text("已贴图剪切板文本".into());
+                win.set_notice_text("已贴图剪贴板文本".into());
                 win.set_notice_is_error(false);
             }
         }
@@ -449,6 +518,14 @@ pub(super) fn bind_history_callbacks(win: &SettingsWindow) {
         });
     }
     {
+        let handles = h.clone();
+        win.on_history_thumbnails_needed(move |first, last| {
+            if first >= 0 && last >= first {
+                ensure_history_thumbs(&handles, first as usize, last as usize);
+            }
+        });
+    }
+    {
         let weak = win.as_weak();
         let handles = h.clone();
         win.on_history_refresh_clicked(move || {
@@ -484,7 +561,7 @@ pub(super) fn bind_history_callbacks(win: &SettingsWindow) {
                         format!("已清空 {removed} 条贴图记录")
                     }
                     crate::history::HistoryCategory::Clipboard => {
-                        format!("已清空 {removed} 条剪切板记录")
+                        format!("已清空 {removed} 条剪贴板记录")
                     }
                 }
             };
@@ -509,5 +586,25 @@ pub(super) fn refresh_history_on_slint_thread() {
         if w.get_active_tab() == 4 {
             sync_history_page_for_win(&w, true);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn thumb_cache_evicts_when_budget_exceeded() {
+        let img = slint::Image::from_rgba8(slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(
+            1024, 1024,
+        ));
+        let mut cache = std::collections::HashMap::new();
+        for id in 0..10u64 {
+            insert_thumb_cache(&mut cache, id, img.clone());
+        }
+        let used: usize = cache.values().map(slint_image_bytes).sum();
+        assert!(used <= THUMB_CACHE_BUDGET_BYTES);
+        assert_eq!(cache.len(), 8);
+        assert!(cache.contains_key(&9));
     }
 }

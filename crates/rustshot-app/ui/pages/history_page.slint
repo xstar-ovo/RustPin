@@ -4,7 +4,6 @@ import { ActionButton, Tag } from "../components/common.slint";
 
 export struct HistoryItem {
     id: string,
-    category: int,    // 1截图 2录屏 3贴图 4剪切板
     payload: int,     // 0图片 1视频 2文本
     kind: string,
     time-text: string,
@@ -61,10 +60,10 @@ component CardIconBtn inherits Rectangle {
     }
 }
 
-// Tab 5: 统一历史记录（下划线大字 Tab + 漏斗筛选浮层 + 卡片内纯图标操作 + 清空二次确认）
+// 设置中心 Tab 5（active-tab=4）：统一历史记录（下划线大字 Tab + 漏斗筛选浮层 + 卡片内纯图标操作 + 清空二次确认）
 export component HistoryPage inherits Rectangle {
     in-out property <[HistoryItem]> items: [];
-    in-out property <int> category-index: 0;      // 0截图 1录屏 2贴图 3剪切板
+    in-out property <int> category-index: 0;      // 0截图 1录屏 2贴图 3剪贴板
     in-out property <int> time-range-index: 0;    // 0全部时间 1今天 2近7天 3近30天
     in-out property <string> search-text: "";
     in-out property <int> selected-index: -1;
@@ -88,10 +87,21 @@ export component HistoryPage inherits Rectangle {
     callback refresh-clicked();
     callback confirm-clear-category();
     callback retention-days-changed(string);
+    callback thumbnails-needed(int, int);
 
-    property <[string]> category-labels: ["截图", "录屏", "贴图", "剪切板"];
+    property <[string]> category-labels: ["截图", "录屏", "贴图", "剪贴板"];
     property <[string]> time-labels: ["全部", "今天", "近7天", "近30天"];
     property <bool> has-active-filter: root.time-range-index != 0 || root.search-text != "";
+    property <length> visible-top: max(0px, -history-scroll.content-y);
+    property <length> list-row-height: max(1px, history-scroll.card-h + history-scroll.card-gap);
+    property <int> first-visible-index: max(0, floor(self.visible-top / self.list-row-height)) * history-scroll.cols;
+    property <int> last-visible-index: min(root.items.length - 1, (floor((self.visible-top + max(1px, history-scroll.height) - 1px) / self.list-row-height) + 1) * history-scroll.cols - 1);
+
+    changed visible-top => {
+        if root.first-visible-index <= root.last-visible-index {
+            root.thumbnails-needed(root.first-visible-index, root.last-visible-index);
+        }
+    }
 
     background: transparent;
 
@@ -289,7 +299,12 @@ export component HistoryPage inherits Rectangle {
                                 horizontal-alignment: center;
                                 vertical-alignment: center;
                                 single-line: true;
-                                edited => { root.retention-days-changed(self.text); }
+                                accepted => { root.retention-days-changed(self.text); }
+                                changed has-focus => {
+                                    if !self.has-focus {
+                                        root.retention-days-changed(self.text);
+                                    }
+                                }
                             }
                         }
 
@@ -436,7 +451,7 @@ export component HistoryPage inherits Rectangle {
 
             if root.total-count == 0 || root.has-active-filter: Text {
                 text: root.total-count == 0
-                    ? "截图、录屏、贴图以及系统剪切板内容会自动归档到这里（不限制条数）"
+                    ? "截图、录屏、贴图以及系统剪贴板内容会自动归档到这里（按保留天数自动清理）"
                     : "试试点击右上角漏斗图标调整时间或关键词筛选";
                 font-size: 12px;
                 color: Palette.text-muted;
@@ -444,7 +459,7 @@ export component HistoryPage inherits Rectangle {
             }
         }
 
-        if root.items.length > 0: ScrollView {
+        history-scroll := ScrollView {
             x: 10px;
             y: 10px;
             width: parent.width - 20px;
@@ -488,7 +503,7 @@ export component HistoryPage inherits Rectangle {
                     }
                 }
 
-                // 预览区（图片 / 视频缩略图 / 剪切板文本卡片）
+                // 预览区（图片 / 视频缩略图 / 剪贴板文本卡片）
                 Rectangle {
                     x: 8px;
                     y: 8px;
@@ -630,7 +645,7 @@ export component HistoryPage inherits Rectangle {
                         clicked => { root.selected-index = idx; root.copy-item(idx); }
                     }
 
-                    // 剪切板文本操作：复制 / 贴图 / 删除
+                    // 剪贴板文本操作：复制 / 贴图 / 删除
                     if item.payload == 2: CardIconBtn {
                         icon-src: @image-url("@/assets/icons/copy.svg");
                         tooltip-text: "复制文本";
@@ -926,7 +941,7 @@ export component HistoryPage inherits Rectangle {
                     text: root.category-index == 1
                         ? "将永久删除全部 " + root.clear-count + " 条录屏历史记录及缩略图（外部已保存的录屏视频不会受影响），此操作不可撤销。"
                         : root.category-index == 3
-                        ? "将永久删除全部 " + root.clear-count + " 条剪切板历史记录及仓库内副本（系统当前剪贴板内容不会受影响），此操作不可撤销。"
+                        ? "将永久删除全部 " + root.clear-count + " 条剪贴板历史记录及仓库内副本（系统当前剪贴板内容不会受影响），此操作不可撤销。"
                         : "将永久删除全部 " + root.clear-count + " 条「" + root.category-labels[root.category-index] + "」记录及仓库内缓存文件，此操作不可撤销。";
                     font-size: 12px;
                     color: Palette.text-secondary;

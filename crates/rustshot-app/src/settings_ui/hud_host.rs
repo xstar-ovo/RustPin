@@ -5,6 +5,7 @@
 
 use rustshot_core::PhysicalRect;
 
+use super::image_host::premul_bgra_to_slint_image;
 use super::*;
 
 pub(super) struct HudOverlaySlot {
@@ -12,27 +13,6 @@ pub(super) struct HudOverlaySlot {
     visible: bool,
     styled: bool,
     title: String,
-}
-
-fn premul_bgra_to_slint_image(w: u32, h: u32, premul_bgra: &[u8]) -> slint::Image {
-    let expected = (w as usize).saturating_mul(h as usize).saturating_mul(4);
-    if w == 0 || h == 0 || premul_bgra.len() < expected {
-        return slint::Image::default();
-    }
-    let mut rgba = vec![0u8; expected];
-    for (src, dst) in premul_bgra[..expected]
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(rgba.as_chunks_mut::<4>().0.iter_mut())
-    {
-        dst[0] = src[2];
-        dst[1] = src[1];
-        dst[2] = src[0];
-        dst[3] = src[3];
-    }
-    let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(&rgba, w, h);
-    slint::Image::from_rgba8_premultiplied(buf)
 }
 
 pub(super) fn show_hud_overlay_on_slint_thread(rect: PhysicalRect, premul_bgra: Vec<u8>) {

@@ -2,32 +2,8 @@
 
 use super::*;
 
-pub(super) fn bgra_to_slint_image(w: u32, h: u32, bgra: &[u8]) -> slint::Image {
-    let expected = (w as usize).saturating_mul(h as usize).saturating_mul(4);
-    if w == 0 || h == 0 || bgra.len() < expected {
-        return slint::Image::default();
-    }
-    // 直接写入 Slint 像素缓冲并使用无分支 u32 位运算交换 R/B，避免中间 Vec<u8> 与二次 memcpy。
-    let mut buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(w, h);
-    let dst = buf.make_mut_bytes();
-    for (src, out) in bgra[..expected]
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(dst.as_chunks_mut::<4>().0.iter_mut())
-    {
-        let px = u32::from_le_bytes(*src);
-        let rgba = (px & 0x0000_FF00)
-            | ((px & 0x00FF_0000) >> 16)
-            | ((px & 0x0000_00FF) << 16)
-            | 0xFF00_0000;
-        *out = rgba.to_le_bytes();
-    }
-    slint::Image::from_rgba8(buf)
-}
-
 fn frame_to_slint_image(frame: &rustshot_core::CapturedFrame) -> slint::Image {
-    bgra_to_slint_image(frame.width(), frame.height(), &frame.bgra)
+    super::image_host::bgra_to_slint_image(frame.width(), frame.height(), &frame.bgra)
 }
 
 fn sync_ocr_ui(win: &OcrWindow, st: &crate::ocr_ui::OcrState) {
