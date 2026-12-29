@@ -270,7 +270,7 @@ pub(crate) fn spawn_text_pin(text: &str) -> Result<(), PlatformError> {
     if trimmed.is_empty() {
         return Ok(());
     }
-    let mut frame = if let Some(color) = parse_hex_color(trimmed) {
+    let mut frame = if let Some(color) = Rgba::parse_hex(trimmed) {
         render_color_card(color)
     } else {
         render_text_card(trimmed)
@@ -295,7 +295,7 @@ pub fn pin_from_clipboard() -> Result<bool, PlatformError> {
     let mut frame = match content {
         ClipboardContent::Image(f) => f,
         ClipboardContent::Text(text) => {
-            if let Some(color) = parse_hex_color(text.trim()) {
+            if let Some(color) = Rgba::parse_hex(text.trim()) {
                 render_color_card(color)
             } else {
                 render_text_card(text.trim())
@@ -698,25 +698,6 @@ fn sample_bilinear_bgra(
         g.round().clamp(0.0, 255.0) as u8,
         r.round().clamp(0.0, 255.0) as u8,
     )
-}
-
-fn parse_hex_color(s: &str) -> Option<Rgba> {
-    let hex = s.strip_prefix('#')?;
-    match hex.len() {
-        6 => {
-            let r = u8::from_str_radix(&hex[0..2], 16).ok()?;
-            let g = u8::from_str_radix(&hex[2..4], 16).ok()?;
-            let b = u8::from_str_radix(&hex[4..6], 16).ok()?;
-            Some(Rgba::new(r, g, b, 255))
-        }
-        3 => {
-            let r = u8::from_str_radix(&hex[0..1], 16).ok()? * 17;
-            let g = u8::from_str_radix(&hex[1..2], 16).ok()? * 17;
-            let b = u8::from_str_radix(&hex[2..3], 16).ok()? * 17;
-            Some(Rgba::new(r, g, b, 255))
-        }
-        _ => None,
-    }
 }
 
 fn render_color_card(color: Rgba) -> CapturedFrame {
