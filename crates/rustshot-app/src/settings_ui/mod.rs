@@ -77,8 +77,7 @@ pub fn is_recording_hotkey() -> bool {
 }
 
 /// 主线程收到 [`crate::controller_bus::ControllerMsg::SettingsApply`] 时调用，应用所有待保存配置。
-/// 返回是否至少应用了一条配置。
-pub fn handle_apply_message() -> bool {
+pub fn handle_apply_message() {
     slint_bridge::handle_apply_message()
 }
 

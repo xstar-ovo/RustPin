@@ -370,16 +370,15 @@ pub fn sync_update_metadata(config: &AppConfig) {
 }
 
 /// 主线程处理 `WM_SETTINGS_APPLY`：取出队列中的增量配置，在写锁内合并落盘后
-/// 回调 `AppController::apply_config`。返回是否至少应用了一条配置。
-pub fn handle_apply_message() -> bool {
+/// 回调 `AppController::apply_config`。
+pub fn handle_apply_message() {
     let batch: Vec<ConfigPatch> = match pending_saves().lock() {
         Ok(mut q) => std::mem::take(&mut *q),
-        Err(_) => return false,
+        Err(_) => return,
     };
     if batch.is_empty() {
-        return false;
+        return;
     }
-    let mut applied = false;
     SAVE_CALLBACK.with(|slot| {
         if let Some(cb) = slot.borrow().as_ref() {
             for patch in batch {
@@ -394,7 +393,6 @@ pub fn handle_apply_message() -> bool {
                         continue;
                     }
                 };
-                applied = true;
                 let (_active, warn_msg) = cb(cfg);
                 if let Some(msg) = warn_msg {
                     send_ui_cmd(UiCmd::ShowNotice {
@@ -405,7 +403,6 @@ pub fn handle_apply_message() -> bool {
             }
         }
     });
-    applied
 }
 
 fn ensure_slint_thread() -> Result<(), PlatformError> {
