@@ -1,14 +1,16 @@
-//! 本地历史记录仓库（无条数上限，支持分类、时间筛选与剪贴板去重）。
+//! 本地历史记录仓库（按保留天数过期，支持分类、时间筛选与分类内去重）。
 //!
-//! 索引以原子写入的 TSV 维护在 `<DataDir>/history/index.tsv`：
-//! - 图片（截图 / 贴图 / 剪切板图片）以 PNG 落盘并预生成轻量缩略图；
+//! 索引以原子写入的 v2 TSV（字段统一转义）维护在 `<DataDir>/history/index.tsv`：
+//! - 首行魔数标识 v2 格式；旧版无头索引读取后自动迁移；
+//! - 图片（截图 / 贴图 / 剪贴板图片）以 PNG 落盘并预生成轻量缩略图；
 //! - 录屏记录仅引用外部成品路径（`.mp4` / `.gif`）并在仓库内保存首帧缩略图，
 //!   删除或清空历史时**绝不删除**外部录屏成品文件；
-//! - 剪切板文本将完整 UTF-8 内容保存至 `clip_<id>.txt`，并在索引中保留单行摘要。
+//! - 剪贴板文本将完整 UTF-8 内容保存至 `clip_<id>.txt`，并在索引中保留单行摘要。
 
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use rustshot_core::{CapturedFrame, PhysicalPoint, PhysicalRect};
@@ -16,12 +18,20 @@ use rustshot_platform::{atomic_write_file, local_time_offset_secs};
 
 use crate::config::AppConfig;
 
+const INDEX_V2_HEADER: &str = "#rustshot-history-v2";
 const THUMB_MAX_W: u32 = 320;
 const THUMB_MAX_H: u32 = 200;
 const TEXT_PREVIEW_CHARS: usize = 140;
 pub const MIN_RETENTION_DAYS: u32 = 1;
 pub const MAX_RETENTION_DAYS: u32 = 999;
 pub const DEFAULT_RETENTION_DAYS: u32 = 7;
+
+// 主控制器与设置页各自持有 HistoryStore，索引读写必须串行化并在写入前同步磁盘最新状态。
+static HISTORY_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_history() -> MutexGuard<'static, ()> {
+    HISTORY_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
 
 /// 历史记录分类 tab。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,7 +77,7 @@ impl HistoryCategory {
             Self::Recording
         } else if kind.contains("贴图") {
             Self::Pin
-        } else if kind.contains("剪切板") || kind.contains("剪贴板") {
+        } else if kind.contains("剪贴板") || kind.contains("剪切板") {
             Self::Clipboard
         } else {
             Self::Screenshot
@@ -198,10 +208,6 @@ impl HistoryStore {
         )
     }
 
-    pub fn open(root: PathBuf) -> Self {
-        Self::open_with_retention(root, DEFAULT_RETENTION_DAYS)
-    }
-
     pub(crate) fn open_with_retention(root: PathBuf, retention_days: u32) -> Self {
         let mut store = Self {
             root,
@@ -225,7 +231,13 @@ impl HistoryStore {
     }
 
     pub fn set_retention_days(&mut self, days: u32) {
-        self.retention_days = days.clamp(MIN_RETENTION_DAYS, MAX_RETENTION_DAYS);
+        let days = days.clamp(MIN_RETENTION_DAYS, MAX_RETENTION_DAYS);
+        if days == self.retention_days {
+            return;
+        }
+        self.retention_days = days;
+        let _guard = lock_history();
+        self.reload_locked();
     }
 
     fn index_path(&self) -> PathBuf {
@@ -243,14 +255,29 @@ impl HistoryStore {
     }
 
     pub fn reload(&mut self) {
+        let _guard = lock_history();
+        self.reload_locked();
+    }
+
+    fn reload_locked(&mut self) {
         self.entries.clear();
         let content = match fs::read_to_string(self.index_path()) {
             Ok(content) => content,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
             Err(_) => return,
         };
+        let mut is_v2 = false;
+        let data = if let Some(rest) = content.strip_prefix(INDEX_V2_HEADER) {
+            is_v2 = true;
+            rest.strip_prefix("\r\n")
+                .or_else(|| rest.strip_prefix('\n'))
+                .unwrap_or(rest)
+        } else {
+            content.as_str()
+        };
         let mut any_remapped = false;
-        for line in content.lines() {
+        let mut had_bad_line = false;
+        for line in data.lines() {
             if line.trim().is_empty() {
                 continue;
             }
@@ -263,17 +290,28 @@ impl HistoryStore {
                     parts[3].parse::<u32>(),
                     parts[9].parse::<u64>(),
                 ) else {
+                    had_bad_line = true;
                     continue;
                 };
                 let category = HistoryCategory::from_key(parts[4])
                     .unwrap_or_else(|| HistoryCategory::infer_from_legacy_kind(parts[6]));
                 let payload = HistoryPayloadKind::from_key(parts[5]);
-                let (path, remapped_p) = resolve_relocated_path(&self.root, parts[7], true);
+                let raw_path = if is_v2 {
+                    unescape_tsv(parts[7])
+                } else {
+                    parts[7].to_string()
+                };
+                let (path, remapped_p) = resolve_relocated_path(&self.root, &raw_path);
                 any_remapped |= remapped_p;
                 let thumb_path = if parts[8].is_empty() {
                     None
                 } else {
-                    let (tp, remapped_t) = resolve_relocated_path(&self.root, parts[8], true);
+                    let raw_thumb = if is_v2 {
+                        unescape_tsv(parts[8])
+                    } else {
+                        parts[8].to_string()
+                    };
+                    let (tp, remapped_t) = resolve_relocated_path(&self.root, &raw_thumb);
                     any_remapped |= remapped_t;
                     if tp.is_file() {
                         Some(tp)
@@ -307,9 +345,10 @@ impl HistoryStore {
                     parts[2].parse::<u32>(),
                     parts[3].parse::<u32>(),
                 ) else {
+                    had_bad_line = true;
                     continue;
                 };
-                let (path, remapped) = resolve_relocated_path(&self.root, parts[5], true);
+                let (path, remapped) = resolve_relocated_path(&self.root, parts[5]);
                 any_remapped |= remapped;
                 if !path.is_file() {
                     any_remapped = true;
@@ -331,19 +370,23 @@ impl HistoryStore {
                     content_hash: 0,
                 }
             } else {
+                had_bad_line = true;
                 continue;
             };
             self.entries.push(entry);
         }
-        if any_remapped {
-            self.save_index();
+        let needs_v2_migration = !is_v2 && !data.trim().is_empty() && !had_bad_line;
+        if any_remapped || needs_v2_migration {
+            let _ = self.save_index();
         }
-        self.cleanup_expired();
-        self.cleanup_orphans();
+        self.cleanup_expired_locked();
+        if !had_bad_line {
+            self.cleanup_orphans();
+        }
     }
 
-    /// 清理所有分类中超过保留期的条目（保留期以秒为粒度）。
-    pub fn cleanup_expired(&mut self) -> usize {
+    /// 清理所有分类中超过保留期的条目（保留期以秒为粒度），调用方需持有 `HISTORY_LOCK`。
+    fn cleanup_expired_locked(&mut self) -> usize {
         let cutoff = now_secs().saturating_sub(u64::from(self.retention_days) * 86_400);
         let mut kept = Vec::with_capacity(self.entries.len());
         let mut removed = Vec::new();
@@ -362,7 +405,7 @@ impl HistoryStore {
             self.remove_entry_files(e);
         }
         self.entries = kept;
-        self.save_index();
+        let _ = self.save_index();
         removed.len()
     }
 
@@ -391,9 +434,11 @@ impl HistoryStore {
         }
     }
 
-    fn save_index(&self) {
-        let _ = fs::create_dir_all(&self.root);
-        let mut out = String::with_capacity(self.entries.len() * 128);
+    fn save_index(&self) -> std::io::Result<()> {
+        fs::create_dir_all(&self.root)?;
+        let mut out = String::with_capacity(self.entries.len() * 128 + INDEX_V2_HEADER.len() + 1);
+        out.push_str(INDEX_V2_HEADER);
+        out.push('\n');
         for e in &self.entries {
             let thumb = e
                 .thumb_path
@@ -409,22 +454,24 @@ impl HistoryStore {
                 e.category.key(),
                 e.payload.key(),
                 escape_tsv(&e.kind),
-                e.path.display(),
-                thumb,
+                escape_tsv(&e.path.display().to_string()),
+                escape_tsv(&thumb),
                 e.content_hash,
                 escape_tsv(&e.preview),
             ));
         }
-        let _ = atomic_write_file(&self.index_path(), out.as_bytes());
+        atomic_write_file(&self.index_path(), out.as_bytes())
     }
 
-    /// 归档一条图像记录（截图 / 贴图 / 长截图 / 剪切板图片）。
+    /// 归档一条图像记录（截图 / 贴图 / 长截图 / 剪贴板图片）。
     pub fn record_frame(
         &mut self,
         frame: &CapturedFrame,
         category: HistoryCategory,
         kind: &str,
     ) -> std::io::Result<HistoryEntry> {
+        let _guard = lock_history();
+        self.reload_locked();
         self.record_frame_internal(frame, category, kind, hash_frame(frame))
     }
 
@@ -433,30 +480,54 @@ impl HistoryStore {
         &mut self,
         frame: &CapturedFrame,
     ) -> std::io::Result<Option<HistoryEntry>> {
+        let _guard = lock_history();
+        self.reload_locked();
         let entry = self.record_frame_internal(
             frame,
             HistoryCategory::Clipboard,
-            "剪切板 · 图片",
+            "剪贴板 · 图片",
             hash_frame(frame),
         )?;
         Ok(Some(entry))
     }
 
-    fn find_duplicate_image(&mut self, category: HistoryCategory, content_hash: u64) -> Option<usize> {
-        for i in 0..self.entries.len() {
-            let entry = &mut self.entries[i];
-            if entry.category != category || entry.payload != HistoryPayloadKind::Image {
+    fn find_duplicate_image(
+        &mut self,
+        category: HistoryCategory,
+        content_hash: u64,
+    ) -> Option<usize> {
+        let mut removed = false;
+        let mut i = 0;
+        while i < self.entries.len() {
+            if self.entries[i].category != category
+                || self.entries[i].payload != HistoryPayloadKind::Image
+            {
+                i += 1;
                 continue;
             }
-            if entry.content_hash == 0 {
-                let Some(frame) = Self::load_frame(&entry.path) else {
+            if !self.entries[i].path.is_file() {
+                self.entries.remove(i);
+                removed = true;
+                continue;
+            }
+            if self.entries[i].content_hash == 0 {
+                let Some(frame) = Self::load_frame(&self.entries[i].path) else {
+                    self.entries.remove(i);
+                    removed = true;
                     continue;
                 };
-                entry.content_hash = hash_frame(&frame);
+                self.entries[i].content_hash = hash_frame(&frame);
             }
-            if entry.content_hash == content_hash {
+            if self.entries[i].content_hash == content_hash {
+                if removed {
+                    let _ = self.save_index();
+                }
                 return Some(i);
             }
+            i += 1;
+        }
+        if removed {
+            let _ = self.save_index();
         }
         None
     }
@@ -468,12 +539,11 @@ impl HistoryStore {
         kind: &str,
         content_hash: u64,
     ) -> std::io::Result<HistoryEntry> {
-        self.cleanup_expired();
         if let Some(pos) = self.find_duplicate_image(category, content_hash) {
             let mut entry = self.entries.remove(pos);
             entry.timestamp = now_secs();
             self.entries.insert(0, entry.clone());
-            self.save_index();
+            self.save_index()?;
             return Ok(entry);
         }
         fs::create_dir_all(&self.root)?;
@@ -508,7 +578,11 @@ impl HistoryStore {
             content_hash,
         };
         self.entries.insert(0, entry.clone());
-        self.save_index();
+        if let Err(err) = self.save_index() {
+            self.entries.remove(0);
+            self.remove_entry_files(&entry);
+            return Err(err);
+        }
         Ok(entry)
     }
 
@@ -517,17 +591,19 @@ impl HistoryStore {
         if text.trim().is_empty() {
             return Ok(None);
         }
-        self.cleanup_expired();
+        let _guard = lock_history();
+        self.reload_locked();
         let hash = fnv1a_bytes(text.as_bytes());
         if let Some(pos) = self.entries.iter().position(|e| {
             e.category == HistoryCategory::Clipboard
                 && e.payload == HistoryPayloadKind::Text
                 && e.content_hash == hash
+                && e.path.is_file()
         }) {
             let mut entry = self.entries.remove(pos);
             entry.timestamp = now_secs();
             self.entries.insert(0, entry.clone());
-            self.save_index();
+            self.save_index()?;
             return Ok(Some(entry));
         }
         fs::create_dir_all(&self.root)?;
@@ -544,14 +620,18 @@ impl HistoryStore {
             height: 0,
             category: HistoryCategory::Clipboard,
             payload: HistoryPayloadKind::Text,
-            kind: "剪切板 · 文本".to_string(),
+            kind: "剪贴板 · 文本".to_string(),
             path,
             thumb_path: None,
             preview,
             content_hash: hash,
         };
         self.entries.insert(0, entry.clone());
-        self.save_index();
+        if let Err(err) = self.save_index() {
+            self.entries.remove(0);
+            let _ = fs::remove_file(&entry.path);
+            return Err(err);
+        }
         Ok(Some(entry))
     }
 
@@ -564,7 +644,8 @@ impl HistoryStore {
         _frames: u32,
         thumbnail: Option<&(u32, u32, Vec<u8>)>,
     ) -> std::io::Result<HistoryEntry> {
-        self.cleanup_expired();
+        let _guard = lock_history();
+        self.reload_locked();
         fs::create_dir_all(&self.root)?;
         let (id, ts) = self.next_id();
         let (w, h, thumb_path) = if let Some((tw, th, bgra)) = thumbnail {
@@ -586,7 +667,11 @@ impl HistoryStore {
         } else {
             "录屏 · MP4"
         };
-        let preview = format!("{} · {}", format_duration(duration_ms), format_size(bytes));
+        let preview = format!(
+            "{} · {}",
+            crate::format::format_duration(duration_ms),
+            crate::format::format_size(bytes)
+        );
         let entry = HistoryEntry {
             id,
             timestamp: ts,
@@ -601,16 +686,24 @@ impl HistoryStore {
             content_hash: 0,
         };
         self.entries.insert(0, entry.clone());
-        self.save_index();
+        if let Err(err) = self.save_index() {
+            self.entries.remove(0);
+            if let Some(tp) = &entry.thumb_path {
+                let _ = fs::remove_file(tp);
+            }
+            return Err(err);
+        }
         Ok(entry)
     }
 
     /// 删除单条记录（仅清理仓库内部受管文件，绝不删除外部录屏视频）。
     pub fn delete(&mut self, id: u64) {
+        let _guard = lock_history();
+        self.reload_locked();
         if let Some(pos) = self.entries.iter().position(|e| e.id == id) {
             let removed = self.entries.remove(pos);
             self.remove_entry_files(&removed);
-            self.save_index();
+            let _ = self.save_index();
         }
     }
 
@@ -618,6 +711,8 @@ impl HistoryStore {
     ///
     /// 仅清理仓库内部缓存文件，绝不删除外部录屏视频或系统当前剪贴板。
     pub fn clear_category(&mut self, category: HistoryCategory) -> usize {
+        let _guard = lock_history();
+        self.reload_locked();
         let mut kept = Vec::with_capacity(self.entries.len());
         let mut removed = Vec::new();
         for entry in std::mem::take(&mut self.entries) {
@@ -632,7 +727,7 @@ impl HistoryStore {
         }
         self.entries = kept;
         if !removed.is_empty() {
-            self.save_index();
+            let _ = self.save_index();
         }
         removed.len()
     }
@@ -688,23 +783,9 @@ pub fn now_unix_and_offset() -> (u64, i64) {
     (now_secs, local_time_offset_secs())
 }
 
-pub fn format_duration(ms: u64) -> String {
-    let total = ms / 1000;
-    format!("{:02}:{:02}", total / 60, total % 60)
-}
-
-pub fn format_size(bytes: u64) -> String {
-    const MB: f64 = 1024.0 * 1024.0;
-    if bytes as f64 >= MB {
-        format!("{:.1} MB", bytes as f64 / MB)
-    } else {
-        format!("{:.0} KB", (bytes as f64 / 1024.0).max(1.0))
-    }
-}
-
-fn resolve_relocated_path(root: &Path, raw: &str, relocate_if_missing: bool) -> (PathBuf, bool) {
+fn resolve_relocated_path(root: &Path, raw: &str) -> (PathBuf, bool) {
     let raw_path = PathBuf::from(raw);
-    if raw_path.is_file() || !relocate_if_missing {
+    if raw_path.is_file() {
         return (raw_path, false);
     }
     if let Some(name) = raw_path.file_name() {
@@ -846,12 +927,16 @@ fn make_text_preview(text: &str, max_chars: usize) -> String {
     preview
 }
 
-fn fnv1a_bytes(data: &[u8]) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+fn fnv1a_update(mut h: u64, data: &[u8]) -> u64 {
     for &b in data {
         h ^= u64::from(b);
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
+    h
+}
+
+fn fnv1a_bytes(data: &[u8]) -> u64 {
+    let h = fnv1a_update(0xcbf2_9ce4_8422_2325, data);
     // 保证非零，方便区分“未计算哈希”的旧条目。
     if h == 0 {
         1
@@ -861,26 +946,9 @@ fn fnv1a_bytes(data: &[u8]) -> u64 {
 }
 
 fn hash_frame(frame: &CapturedFrame) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &v in &frame.width().to_le_bytes() {
-        h ^= u64::from(v);
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    for &v in &frame.height().to_le_bytes() {
-        h ^= u64::from(v);
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    let total_px = frame.bgra.len() / 4;
-    let step_px = (total_px / 16_384).max(1);
-    let step_bytes = step_px * 4;
-    let mut off = 0usize;
-    while off + 4 <= frame.bgra.len() {
-        for &b in &frame.bgra[off..off + 4] {
-            h ^= u64::from(b);
-            h = h.wrapping_mul(0x0100_0000_01b3);
-        }
-        off += step_bytes;
-    }
+    let mut h = fnv1a_update(0xcbf2_9ce4_8422_2325, &frame.width().to_le_bytes());
+    h = fnv1a_update(h, &frame.height().to_le_bytes());
+    h = fnv1a_update(h, &frame.bgra);
     if h == 0 {
         1
     } else {
@@ -976,11 +1044,7 @@ mod tests {
     }
 
     fn test_frame(color: u8) -> CapturedFrame {
-        CapturedFrame::new(
-            PhysicalRect::new(0, 0, 2, 2),
-            vec![color; 2 * 2 * 4],
-        )
-        .unwrap()
+        CapturedFrame::new(PhysicalRect::new(0, 0, 2, 2), vec![color; 2 * 2 * 4]).unwrap()
     }
 
     #[test]
@@ -993,13 +1057,14 @@ mod tests {
         let pin = store
             .record_frame(&test_frame(2), HistoryCategory::Pin, "贴图")
             .unwrap();
-        let clip_img = store.record_clipboard_image(&test_frame(3)).unwrap().unwrap();
+        let clip_img = store
+            .record_clipboard_image(&test_frame(3))
+            .unwrap()
+            .unwrap();
         let clip_txt = store.record_clipboard_text("old text").unwrap().unwrap();
         let external = base.join("rec.mp4");
         fs::write(&external, b"video").unwrap();
-        let video = store
-            .record_video(&external, 1_000, 5, 1, None)
-            .unwrap();
+        let video = store.record_video(&external, 1_000, 5, 1, None).unwrap();
         let kept = store
             .record_frame(&test_frame(4), HistoryCategory::Screenshot, "截图")
             .unwrap();
@@ -1017,7 +1082,7 @@ mod tests {
         let clip_img_path = clip_img.path.clone();
         let clip_txt_path = clip_txt.path.clone();
 
-        assert_eq!(store.cleanup_expired(), 5);
+        assert_eq!(store.cleanup_expired_locked(), 5);
         assert_eq!(store.entries.len(), 1);
         assert_eq!(store.entries[0].id, kept.id);
         assert!(kept.path.is_file());
@@ -1037,7 +1102,7 @@ mod tests {
     #[test]
     fn dedupe_is_per_category_and_moves_existing_entry_to_top() {
         let (base, root) = temp_history("dedupe");
-        let mut store = HistoryStore::open(root.clone());
+        let mut store = HistoryStore::open_with_retention(root.clone(), DEFAULT_RETENTION_DAYS);
         let frame = test_frame(10);
         let first = store
             .record_frame(&frame, HistoryCategory::Screenshot, "截图")
@@ -1158,6 +1223,94 @@ mod tests {
         assert!(a.path.is_file());
         assert!(video_thumb.is_file());
         assert!(external.is_file());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn dedupe_recreates_file_when_entry_file_missing() {
+        let (base, root) = temp_history("dedupe_missing");
+        let mut store = HistoryStore::open_with_retention(root.clone(), DEFAULT_RETENTION_DAYS);
+        let frame = test_frame(20);
+        let first = store
+            .record_frame(&frame, HistoryCategory::Screenshot, "截图")
+            .unwrap();
+        fs::remove_file(&first.path).unwrap();
+        let again = store
+            .record_frame(&frame, HistoryCategory::Screenshot, "截图")
+            .unwrap();
+        assert_eq!(store.entries.len(), 1);
+        assert!(again.path.is_file());
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn writes_reload_latest_index_across_stores() {
+        let (base, root) = temp_history("multi_store");
+        let mut main = HistoryStore::open_with_retention(root.clone(), DEFAULT_RETENTION_DAYS);
+        let mut settings = HistoryStore::open_with_retention(root.clone(), DEFAULT_RETENTION_DAYS);
+        let from_main = main.record_clipboard_text("from main").unwrap().unwrap();
+        let from_settings = settings
+            .record_clipboard_text("from settings")
+            .unwrap()
+            .unwrap();
+        settings.delete(from_main.id);
+        let after_delete = main.record_clipboard_text("after delete").unwrap().unwrap();
+
+        let check = HistoryStore::open_with_retention(root.clone(), DEFAULT_RETENTION_DAYS);
+        let ids: Vec<u64> = check.entries().iter().map(|e| e.id).collect();
+        assert!(!ids.contains(&from_main.id));
+        assert!(ids.contains(&from_settings.id));
+        assert!(ids.contains(&after_delete.id));
+        assert_eq!(ids.len(), 2);
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn v2_index_round_trips_paths_and_escaped_fields() {
+        let (base, root) = temp_history("v2_roundtrip");
+        let mut store = HistoryStore::open_with_retention(root.clone(), DEFAULT_RETENTION_DAYS);
+        let frame = test_frame(31);
+        let shot = store
+            .record_frame(&frame, HistoryCategory::Screenshot, "截\t图\n")
+            .unwrap();
+        let text = "第一行\t带制表符\n第二行\\带反斜杠";
+        let clip = store.record_clipboard_text(text).unwrap().unwrap();
+        let raw = fs::read_to_string(root.join("index.tsv")).unwrap();
+        assert!(raw.starts_with(INDEX_V2_HEADER));
+
+        let reopened = HistoryStore::open_with_retention(root.clone(), DEFAULT_RETENTION_DAYS);
+        let shot_after = reopened.entries().iter().find(|e| e.id == shot.id).unwrap();
+        assert_eq!(shot_after.path, shot.path);
+        assert_eq!(shot_after.kind, "截\t图\n");
+        let clip_after = reopened.entries().iter().find(|e| e.id == clip.id).unwrap();
+        assert_eq!(clip_after.preview, clip.preview);
+        assert_eq!(
+            HistoryStore::load_text(&clip_after.path).as_deref(),
+            Some(text)
+        );
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn legacy_index_migrates_path_with_windows_backslashes() {
+        let (base, root) = temp_history("legacy_migrate");
+        fs::create_dir_all(&root).unwrap();
+        let file = root.join("shot_legacy.png");
+        fs::write(&file, b"x").unwrap();
+        let line = format!(
+            "1\t{}\t10\t10\tscreenshot\timage\t截图\t{}\t\t0\t\n",
+            now_secs(),
+            file.display()
+        );
+        fs::write(root.join("index.tsv"), line).unwrap();
+
+        let store = HistoryStore::open_with_retention(root.clone(), DEFAULT_RETENTION_DAYS);
+        assert_eq!(store.entries().len(), 1);
+        assert_eq!(store.entries()[0].path, file);
+        let raw = fs::read_to_string(root.join("index.tsv")).unwrap();
+        assert!(raw.starts_with(INDEX_V2_HEADER));
+        let reopened = HistoryStore::open_with_retention(root.clone(), DEFAULT_RETENTION_DAYS);
+        assert_eq!(reopened.entries()[0].path, file);
         let _ = fs::remove_dir_all(&base);
     }
 }
