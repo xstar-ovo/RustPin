@@ -11,7 +11,7 @@ use rustshot_ocr::model_file_names;
 use rustshot_platform::format_hotkey_display;
 use slint::{Color, ComponentHandle, ModelRc, VecModel};
 
-use crate::config::AppConfig;
+use crate::config::{get_shortcut_value, AppConfig, ShortcutScope, ALL_SHORTCUTS};
 use crate::theme::ThemeMode;
 use crate::updater::{cached_available_update, CURRENT_VERSION};
 
@@ -218,14 +218,36 @@ pub(super) fn apply_config_to_ui(win: &SettingsWindow, cfg: &AppConfig) {
     }
 }
 
-fn build_shortcut_model(rows: &[(&str, &str, &str, &str)]) -> ModelRc<ShortcutRowData> {
-    let items: Vec<ShortcutRowData> = rows
+fn shortcut_tooltip(id: &str) -> &'static str {
+    match id {
+        "global_quick_copy" => "框选后直接复制到剪贴板，不弹出工具栏",
+        "global_delayed" => "倒计时 3 秒后截取桌面，适合抓取悬浮菜单",
+        "global_demo_canvas" => "全屏桌面标注与白板演示",
+        "global_image_editor" => "打开独立图像编辑器，支持导入或拖入图片",
+        "global_pin" => "将剪贴板中的图片、文本或色值贴到桌面",
+        "sys_toggle_snap" => "在窗口级与界面元素级智能吸附之间切换",
+        "sys_ruler" => "开启或关闭截图时的屏幕像素测距标尺",
+        "sys_ocr" => "识别选区文字并支持复制与贴字",
+        "sys_toggle_whiteboard" => "演示画布中切换桌面底图与纯白板",
+        "sys_rec_toggle" => "仅在区域录屏开启期间生效",
+        "sys_rec_system_audio" => "开始录制前切换系统内录声音",
+        "sys_rec_mic_audio" => "开始录制前切换麦克风录音",
+        "sys_rec_annotate" => "在绘制标注与鼠标穿透状态间切换",
+        "sys_rec_hud" => "切换录屏画面中的实时键鼠按键提示",
+        _ => "",
+    }
+}
+
+fn build_shortcut_model(cfg: &AppConfig, scope: ShortcutScope) -> ModelRc<ShortcutRowData> {
+    let items: Vec<ShortcutRowData> = ALL_SHORTCUTS
         .iter()
-        .map(|&(id, title, tooltip, raw)| ShortcutRowData {
-            id: id.into(),
-            title: title.into(),
-            tooltip: tooltip.into(),
-            display_value: format_hotkey_display(raw).into(),
+        .filter(|m| m.scope == scope)
+        .map(|m| ShortcutRowData {
+            id: m.id.into(),
+            title: m.label.into(),
+            tooltip: shortcut_tooltip(m.id).into(),
+            display_value: format_hotkey_display(get_shortcut_value(cfg, m.id).unwrap_or(""))
+                .into(),
         })
         .collect();
     ModelRc::new(VecModel::from(items))
@@ -233,147 +255,10 @@ fn build_shortcut_model(rows: &[(&str, &str, &str, &str)]) -> ModelRc<ShortcutRo
 
 /// 将全局与系统快捷键同步至设置中心双 Tab 列表（仅对非显而易见的功能提供悬浮提示说明）。
 pub(super) fn sync_shortcuts_to_ui(win: &SettingsWindow, cfg: &AppConfig) {
-    let sc = &cfg.sys_shortcuts;
-    let global_rows: [(&str, &str, &str, &str); 11] = [
-        ("global_capture", "开始截图", "", &cfg.hotkey_capture),
-        (
-            "global_quick_copy",
-            "快速复制选区",
-            "框选后直接复制到剪贴板，不弹出工具栏",
-            &cfg.hotkey_quick_copy,
-        ),
-        (
-            "global_delayed",
-            "延迟截图",
-            "倒计时 3 秒后截取桌面，适合抓取悬浮菜单",
-            &cfg.hotkey_delayed_capture,
-        ),
-        ("global_fullscreen", "截取全屏", "", &cfg.hotkey_fullscreen),
-        ("global_record", "屏幕录制", "", &cfg.hotkey_record),
-        (
-            "global_demo_canvas",
-            "演示画布",
-            "全屏桌面标注与白板演示",
-            &cfg.hotkey_demo_canvas,
-        ),
-        (
-            "global_image_editor",
-            "图片编辑",
-            "打开独立图像编辑器，支持导入或拖入图片",
-            &cfg.hotkey_image_editor,
-        ),
-        (
-            "global_pin",
-            "剪贴板贴图",
-            "将剪贴板中的图片、文本或色值贴到桌面",
-            &cfg.hotkey_pin,
-        ),
-        (
-            "global_toggle_pins",
-            "显示 / 隐藏所有贴图",
-            "",
-            &cfg.hotkey_toggle_pins,
-        ),
-        (
-            "global_restore_pin",
-            "恢复上次关闭的贴图",
-            "",
-            &cfg.hotkey_restore_pin,
-        ),
-        (
-            "global_open_history",
-            "打开历史记录",
-            "",
-            &cfg.hotkey_open_history,
-        ),
-    ];
-    let sys_common_rows: [(&str, &str, &str, &str); 6] = [
-        ("sys_copy", "复制", "", &sc.copy),
-        ("sys_save", "保存", "", &sc.save),
-        ("sys_undo", "撤销", "", &sc.undo),
-        ("sys_redo", "重做", "", &sc.redo),
-        ("sys_pin", "贴图", "", &sc.pin),
-        ("sys_select_all", "全选", "", &sc.select_all),
-    ];
-    let sys_capture_rows: [(&str, &str, &str, &str); 9] = [
-        (
-            "sys_toggle_snap",
-            "切换窗口吸附",
-            "在窗口级与界面元素级智能吸附之间切换",
-            &sc.toggle_snap,
-        ),
-        (
-            "sys_restore_selection",
-            "恢复上次选区",
-            "",
-            &sc.restore_selection,
-        ),
-        (
-            "sys_repeat_selection",
-            "重复上次选区并复制",
-            "",
-            &sc.repeat_selection,
-        ),
-        (
-            "sys_ruler",
-            "像素标尺",
-            "开启或关闭截图时的屏幕像素测距标尺",
-            &sc.ruler,
-        ),
-        ("sys_copy_color", "复制色值", "", &sc.copy_color),
-        (
-            "sys_ocr",
-            "识别区域文字",
-            "识别选区文字并支持复制与贴字",
-            &sc.ocr,
-        ),
-        ("sys_long_screenshot", "长截图", "", &sc.long_screenshot),
-        ("sys_record_selection", "录制选区", "", &sc.record_selection),
-        (
-            "sys_toggle_whiteboard",
-            "切换白板",
-            "演示画布中切换桌面底图与纯白板",
-            &sc.toggle_whiteboard,
-        ),
-    ];
-    let sys_record_rows: [(&str, &str, &str, &str); 6] = [
-        (
-            "sys_rec_toggle",
-            "开始 / 停止录屏",
-            "仅在区域录屏开启期间生效",
-            &sc.rec_toggle,
-        ),
-        ("sys_rec_pause", "暂停 / 继续录屏", "", &sc.rec_pause),
-        (
-            "sys_rec_system_audio",
-            "打开 / 关闭系统声音",
-            "开始录制前切换系统内录声音",
-            &sc.rec_system_audio,
-        ),
-        (
-            "sys_rec_mic_audio",
-            "打开 / 关闭麦克风",
-            "开始录制前切换麦克风录音",
-            &sc.rec_mic_audio,
-        ),
-        (
-            "sys_rec_annotate",
-            "开启 / 退出录屏标注",
-            "在绘制标注与鼠标穿透状态间切换",
-            &sc.rec_annotate,
-        ),
-        (
-            "sys_rec_hud",
-            "开启 / 关闭键鼠提示",
-            "切换录屏画面中的实时键鼠按键提示",
-            &sc.rec_hud,
-        ),
-    ];
-
-    win.set_global_shortcuts(build_shortcut_model(&global_rows));
-    win.set_sys_common_shortcuts(build_shortcut_model(&sys_common_rows));
-    win.set_sys_capture_shortcuts(build_shortcut_model(&sys_capture_rows));
-    win.set_sys_record_shortcuts(build_shortcut_model(&sys_record_rows));
+    win.set_global_shortcuts(build_shortcut_model(cfg, ShortcutScope::Global));
+    win.set_sys_common_shortcuts(build_shortcut_model(cfg, ShortcutScope::SystemCommon));
+    win.set_sys_capture_shortcuts(build_shortcut_model(cfg, ShortcutScope::SystemCapture));
+    win.set_sys_record_shortcuts(build_shortcut_model(cfg, ShortcutScope::SystemRecord));
 }
 
 /// 将 Slint `key-pressed` 传入的 `event.text` 转换为通用 Win32 风格虚拟键码。
