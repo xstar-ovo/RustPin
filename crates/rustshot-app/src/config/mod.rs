@@ -199,6 +199,8 @@ pub struct AppConfig {
     pub record_mic_audio: bool,
     /// 上次录屏是否开启键鼠实时提示 HUD。
     pub record_show_input_hud: bool,
+    /// 历史记录保留天数（1-999），默认 7 天。
+    pub history_retention_days: u32,
 }
 
 impl Default for AppConfig {
@@ -218,6 +220,7 @@ impl Default for AppConfig {
             record_system_audio: true,
             record_mic_audio: false,
             record_show_input_hud: true,
+            history_retention_days: crate::history::DEFAULT_RETENTION_DAYS,
             ocr_engine: "local".into(),
             ocr_fallback_windows: true,
             local_ocr_bridge: String::new(),

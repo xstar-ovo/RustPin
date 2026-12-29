@@ -148,6 +148,10 @@ impl AppConfig {
             "record_show_input_hud = {}\n",
             self.record_show_input_hud
         ));
+        out.push_str(&format!(
+            "history_retention_days = {}\n",
+            self.history_retention_days
+        ));
         out.push_str("shortcuts_v2 = true\n");
         out.push_str(&format!(
             "hotkey_capture = \"{}\"\n",
@@ -406,6 +410,14 @@ impl AppConfig {
                 "record_show_input_hud" => {
                     if let Ok(b) = val.parse::<bool>() {
                         cfg.record_show_input_hud = b;
+                    }
+                }
+                "history_retention_days" => {
+                    if let Ok(n) = val.parse::<u32>() {
+                        cfg.history_retention_days = n.clamp(
+                            crate::history::MIN_RETENTION_DAYS,
+                            crate::history::MAX_RETENTION_DAYS,
+                        );
                     }
                 }
                 "save_dir" => cfg.save_dir = unescape_toml(val),
@@ -774,6 +786,24 @@ mod tests {
         assert!(parsed.auto_start);
         assert!(parsed.run_as_admin);
         assert_eq!(parsed.auto_start_exe, cfg.auto_start_exe);
+    }
+
+    #[test]
+    fn round_trips_history_retention_days() {
+        let cfg = AppConfig {
+            history_retention_days: 14,
+            ..AppConfig::default()
+        };
+        let parsed = AppConfig::from_toml_str(&cfg.to_toml_string());
+        assert_eq!(parsed.history_retention_days, 14);
+        assert_eq!(
+            AppConfig::from_toml_str("history_retention_days = 0").history_retention_days,
+            1
+        );
+        assert_eq!(
+            AppConfig::from_toml_str("history_retention_days = 5000").history_retention_days,
+            999
+        );
     }
 
     #[test]
