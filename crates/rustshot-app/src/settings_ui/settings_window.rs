@@ -353,6 +353,32 @@ pub(super) fn ensure_settings_window(
         });
     }
 
+    // 历史记录保留天数（1-999 天）
+    {
+        let win_weak = win.as_weak();
+        let st = state.clone();
+        win.on_history_retention_days_changed(move |val| {
+            let Ok(parsed) = val.trim().parse::<u32>() else {
+                return;
+            };
+            let days = parsed.clamp(
+                crate::history::MIN_RETENTION_DAYS,
+                crate::history::MAX_RETENTION_DAYS,
+            );
+            {
+                let mut cfg = st.borrow_mut();
+                cfg.history_retention_days = days;
+                let cloned = cfg.clone();
+                drop(cfg);
+                request_save(cloned);
+            }
+            if let Some(w) = win_weak.upgrade() {
+                w.set_history_retention_days_text(days.to_string().into());
+                sync_history_page_for_win(&w, true);
+            }
+        });
+    }
+
     // 文本配置变更
     {
         let st = state.clone();

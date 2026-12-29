@@ -138,6 +138,7 @@ export component SettingsWindow inherits Window {
     in-out property <string> history-count-text: "共 0 条";
     in-out property <bool> history-filter-popover-open: false;
     in-out property <bool> history-clear-confirm-open: false;
+    in-out property <string> history-retention-days-text: "7";
 
     // 关于 / 更新
     in-out property <string> update-status-text: "尚未检查更新";
@@ -195,6 +196,7 @@ export component SettingsWindow inherits Window {
     callback history-delete-item(int);
     callback history-refresh-clicked();
     callback history-confirm-clear-category();
+    callback history-retention-days-changed(string);
 
     // ===================================================================
     // 左侧边栏（固定 196px，扁平无突出 Logo + 居中菜单 Tag + 底部居中版本 Tag）
@@ -518,6 +520,7 @@ export component SettingsWindow inherits Window {
                 count-text <=> root.history-count-text;
                 filter-popover-open <=> root.history-filter-popover-open;
                 clear-confirm-open <=> root.history-clear-confirm-open;
+                retention-days-text <=> root.history-retention-days-text;
                 category-changed(idx) => { root.history-category-changed(idx); }
                 time-range-changed(idx) => { root.history-time-range-changed(idx); }
                 search-changed(s) => { root.history-search-changed(s); }
@@ -530,6 +533,7 @@ export component SettingsWindow inherits Window {
                 delete-item(idx) => { root.history-delete-item(idx); }
                 refresh-clicked => { root.history-refresh-clicked(); }
                 confirm-clear-category => { root.history-confirm-clear-category(); }
+                retention-days-changed(s) => { root.history-retention-days-changed(s); }
             }
 
             if active-tab == 5: AboutPage {

@@ -73,6 +73,7 @@ export component HistoryPage inherits Rectangle {
     in-out property <string> count-text: "共 0 条";
     in-out property <bool> filter-popover-open: false;
     in-out property <bool> clear-confirm-open: false;
+    in-out property <string> retention-days-text: "7";
 
     callback category-changed(int);
     callback time-range-changed(int);
@@ -86,6 +87,7 @@ export component HistoryPage inherits Rectangle {
     callback delete-item(int);
     callback refresh-clicked();
     callback confirm-clear-category();
+    callback retention-days-changed(string);
 
     property <[string]> category-labels: ["截图", "录屏", "贴图", "剪切板"];
     property <[string]> time-labels: ["全部", "今天", "近7天", "近30天"];
@@ -244,6 +246,60 @@ export component HistoryPage inherits Rectangle {
                     bg: Palette.bg-tag;
                     fg: Palette.text-muted;
                     font-px: 12px;
+                }
+
+                // 历史记录保留天数设置（1-999 天）
+                Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    height: 32px;
+                    width: retention-layout.preferred-width + 14px;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: retention-ti.has-focus ? Palette.accent : Palette.border-control;
+                    background: Palette.bg-btn;
+
+                    retention-layout := HorizontalLayout {
+                        padding-left: 7px;
+                        padding-right: 7px;
+                        spacing: 4px;
+                        alignment: center;
+
+                        Text {
+                            text: "保留";
+                            font-size: 12px;
+                            color: Palette.text-muted;
+                            vertical-alignment: center;
+                        }
+
+                        Rectangle {
+                            width: 34px;
+                            height: 24px;
+                            border-radius: 5px;
+                            border-width: 1px;
+                            border-color: retention-ti.has-focus ? Palette.accent : Palette.border-control;
+                            background: Palette.bg-input;
+
+                            retention-ti := TextInput {
+                                width: parent.width;
+                                height: parent.height;
+                                text <=> root.retention-days-text;
+                                input-type: InputType.number;
+                                font-size: 12px;
+                                color: Palette.text-primary;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                single-line: true;
+                                edited => { root.retention-days-changed(self.text); }
+                            }
+                        }
+
+                        Text {
+                            text: "天";
+                            font-size: 12px;
+                            color: Palette.text-muted;
+                            vertical-alignment: center;
+                        }
+                    }
                 }
 
                 // 刷新图标按钮

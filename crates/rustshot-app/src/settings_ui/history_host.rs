@@ -48,6 +48,7 @@ fn frame_to_slint_thumb(
 
 #[derive(Clone)]
 struct HistoryCtxHandles {
+    state: std::rc::Rc<RefCell<crate::config::AppConfig>>,
     store: std::rc::Rc<RefCell<crate::history::HistoryStore>>,
     category: std::rc::Rc<RefCell<crate::history::HistoryCategory>>,
     time_range: std::rc::Rc<RefCell<crate::history::HistoryTimeRange>>,
@@ -62,6 +63,7 @@ fn history_ctx_handles() -> Option<HistoryCtxHandles> {
         let borrow = slot.borrow();
         let ctx = borrow.as_ref()?;
         Some(HistoryCtxHandles {
+            state: ctx.state.clone(),
             store: ctx.history_store.clone(),
             category: ctx.history_category.clone(),
             time_range: ctx.history_time_range.clone(),
@@ -144,11 +146,13 @@ fn sync_history_page(win: &SettingsWindow, h: &HistoryCtxHandles, reload_from_di
     let mut store = h.store.borrow_mut();
     let mut cache = h.thumb_cache.borrow_mut();
     if reload_from_disk {
+        let retention_days = h.state.borrow().history_retention_days;
         let expected_root = crate::config::AppConfig::app_data_dir().join("history");
         if store.root() != expected_root {
-            *store = crate::history::HistoryStore::open(expected_root);
+            *store = crate::history::HistoryStore::open_with_retention(expected_root, retention_days);
             cache.clear();
         } else {
+            store.set_retention_days(retention_days);
             store.reload();
         }
         let alive: std::collections::HashSet<u64> = store.entries().iter().map(|e| e.id).collect();
@@ -215,6 +219,7 @@ fn sync_history_page(win: &SettingsWindow, h: &HistoryCtxHandles, reload_from_di
     win.set_history_total_count(total as i32);
     win.set_history_clear_count(tab_total as i32);
     win.set_history_count_text(count_text.into());
+    win.set_history_retention_days_text(store.retention_days().to_string().into());
 }
 
 pub(super) fn sync_history_page_for_win(win: &SettingsWindow, reload_from_disk: bool) {

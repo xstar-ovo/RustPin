@@ -159,6 +159,7 @@ pub(super) fn apply_config_to_ui(win: &SettingsWindow, cfg: &AppConfig) {
     } else {
         0
     });
+    win.set_history_retention_days_text(cfg.history_retention_days.to_string().into());
 
     // OCR
     win.set_is_windows(cfg!(target_os = "windows"));
