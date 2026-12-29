@@ -207,7 +207,8 @@ fn sync_overlay_windows(id: u64) {
                     updates.push((idx, img));
                 }
             }
-            ime_targets.push(guard.ime_target(idx));
+            let scale = guard.monitor_geometry(idx).map_or(1.0, |(_, s)| s);
+            ime_targets.push(guard.ime_target(idx).map(|(x, y, h)| (x, y, h, scale)));
         }
         (
             updates,
@@ -225,8 +226,12 @@ fn sync_overlay_windows(id: u64) {
             }
             let was_ime = w.get_ime_active();
             match ime_targets.get(idx).copied().flatten() {
-                Some((px, py, ph)) => {
-                    let s = w.window().scale_factor().max(1.0);
+                Some((px, py, ph, monitor_scale)) => {
+                    let s = if cfg!(target_os = "macos") {
+                        monitor_scale.max(1.0)
+                    } else {
+                        w.window().scale_factor().max(1.0)
+                    };
                     w.set_ime_x(px as f32 / s);
                     w.set_ime_y(py as f32 / s);
                     w.set_ime_height(ph as f32 / s);
@@ -573,13 +578,13 @@ pub(in super::super) fn open_overlay_on_slint_thread(shared: Arc<Mutex<OverlaySh
 
     let mut prepared = Vec::with_capacity(count);
     for idx in 0..count {
-        let (bounds, initial_img, cursor_kind) = match shared.lock() {
+        let (bounds, monitor_scale, initial_img, cursor_kind) = match shared.lock() {
             Ok(g) => {
-                let Some((b, _)) = g.monitor_geometry(idx) else {
+                let Some((b, s)) = g.monitor_geometry(idx) else {
                     continue;
                 };
                 let img = g.monitor_slint_image(idx).unwrap_or_default();
-                (b, img, g.cursor_for_current() as i32)
+                (b, s, img, g.cursor_for_current() as i32)
             }
             Err(_) => continue,
         };
@@ -602,20 +607,46 @@ pub(in super::super) fn open_overlay_on_slint_thread(shared: Arc<Mutex<OverlaySh
         win.set_frame_image(initial_img);
         win.set_cursor_kind(cursor_kind);
 
-        let want_w = bounds.width.max(1);
-        let want_h = bounds.height.max(1);
-        let cur_sz = win.window().size();
-        if cur_sz.width != want_w || cur_sz.height != want_h {
-            win.window()
-                .set_size(slint::WindowSize::Physical(slint::PhysicalSize::new(
-                    want_w, want_h,
-                )));
+        #[cfg(target_os = "macos")]
+        {
+            // 窗口按逻辑点创建，确保 macOS 上窗口覆盖范围与屏幕点坐标一致，
+            // 不依赖显示器缩放比与 Slint backingScaleFactor 是否相等。
+            let scale = monitor_scale.max(1.0);
+            let size =
+                slint::LogicalSize::new(bounds.width as f32 / scale, bounds.height as f32 / scale);
+            let pos = slint::LogicalPosition::new(bounds.x as f32 / scale, bounds.y as f32 / scale);
+            let sf = win.window().scale_factor().max(1.0);
+            let cur_sz = win.window().size();
+            if (cur_sz.width as f32 - size.width * sf).abs() > 1.0
+                || (cur_sz.height as f32 - size.height * sf).abs() > 1.0
+            {
+                win.window().set_size(slint::WindowSize::Logical(size));
+            }
+            let cur_pos = win.window().position();
+            if (cur_pos.x as f32 - pos.x * sf).abs() > 1.0
+                || (cur_pos.y as f32 - pos.y * sf).abs() > 1.0
+            {
+                win.window()
+                    .set_position(slint::WindowPosition::Logical(pos));
+            }
         }
-        let cur_pos = win.window().position();
-        if cur_pos.x != bounds.x || cur_pos.y != bounds.y {
-            win.window().set_position(slint::WindowPosition::Physical(
-                slint::PhysicalPosition::new(bounds.x, bounds.y),
-            ));
+        #[cfg(not(target_os = "macos"))]
+        {
+            let want_w = bounds.width.max(1);
+            let want_h = bounds.height.max(1);
+            let cur_sz = win.window().size();
+            if cur_sz.width != want_w || cur_sz.height != want_h {
+                win.window()
+                    .set_size(slint::WindowSize::Physical(slint::PhysicalSize::new(
+                        want_w, want_h,
+                    )));
+            }
+            let cur_pos = win.window().position();
+            if cur_pos.x != bounds.x || cur_pos.y != bounds.y {
+                win.window().set_position(slint::WindowPosition::Physical(
+                    slint::PhysicalPosition::new(bounds.x, bounds.y),
+                ));
+            }
         }
 
         {

@@ -385,8 +385,14 @@ impl OverlayShared {
         let Some(core) = &self.core else {
             return PhysicalPoint::default();
         };
-        let mb = core.session.monitors[monitor_index].bounds;
-        let s = win_scale.max(1.0);
+        let monitor = &core.session.monitors[monitor_index];
+        let mb = monitor.bounds;
+        // macOS 窗口按逻辑点创建，指针需乘 CoreGraphics 显示器的缩放比映射回抓帧像素
+        let s = if cfg!(target_os = "macos") {
+            monitor.scale_factor().max(1.0)
+        } else {
+            win_scale.max(1.0)
+        };
         PhysicalPoint::new(
             mb.x + (lx * s).round() as i32,
             mb.y + (ly * s).round() as i32,
